@@ -533,6 +533,82 @@ async function getAmountsOwed(req, res, next) {
   }
 }
 
+// "YYYY-MM", and a real calendar month. 2026-13 is not a month.
+const BUDGET_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+function budgetFromBody(body, householdId) {
+  const category = typeof body?.category === "string" ? body.category.trim() : "";
+  const month = typeof body?.month === "string" ? body.month.trim() : "";
+  const limitCents = body?.limitCents;
+
+  if (!category) {
+    throw httpError(400, "Category is required");
+  }
+  if (!CATEGORIES.includes(category)) {
+    throw httpError(400, "Category is not one of the approved categories");
+  }
+  if (!BUDGET_MONTH.test(month)) {
+    throw httpError(400, "Month must be YYYY-MM");
+  }
+  if (!Number.isSafeInteger(limitCents) || limitCents < 0) {
+    throw httpError(400, "Limit must be a whole number of cents, zero or greater");
+  }
+
+  return { householdId, category, month, limitCents };
+}
+
+// One budget per household, category, and month (docs/data-model.md section 7).
+// A later save changes that document. It does not add a second one.
+async function budgetFor(householdId, category, month) {
+  const snap = await db().collection("budgets").where("householdId", "==", householdId).get();
+  return snap.docs.find((doc) => {
+    const data = doc.data() || {};
+    return data.category === category && data.month === month;
+  }) || null;
+}
+
+// Any member can set or change a budget, including a regular member (HM13, #63).
+// The Household Admin is not required. The household comes from the route.
+async function saveBudget(req, res, next) {
+  try {
+    const budget = budgetFromBody(req.body, req.household.id);
+    const existing = await budgetFor(req.household.id, budget.category, budget.month);
+    if (existing) {
+      await db().collection("budgets").doc(existing.id).update({ limitCents: budget.limitCents });
+      return res.json({ id: existing.id, ...budget });
+    }
+
+    const ref = db().collection("budgets").doc();
+    await ref.set(budget);
+    return res.status(201).json({ id: ref.id, ...budget });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// Budgets saved for this household. ?month=YYYY-MM keeps one month.
+async function getBudgets(req, res, next) {
+  try {
+    const month = typeof req.query.month === "string" ? req.query.month.trim() : "";
+    if (month && !BUDGET_MONTH.test(month)) {
+      throw httpError(400, "Month must be YYYY-MM");
+    }
+
+    const snap = await db()
+      .collection("budgets")
+      .where("householdId", "==", req.household.id)
+      .get();
+    const budgets = snap.docs
+      .map((doc) => ({ id: doc.id, ...doc.data() }))
+      .filter((budget) => !month || budget.month === month)
+      .sort((a, b) => String(a.month).localeCompare(String(b.month))
+        || String(a.category).localeCompare(String(b.category)));
+    return res.json(budgets);
+  } catch (err) {
+    return next(err);
+  }
+}
+
 // Saves a payment in the settlements collection (BH2, #84). The payer is the
 // signed-in user, taken from the token and never from the request. Only the basic
 // checks are here, plus two asked for in review: the receiver must be a member of the
@@ -589,5 +665,7 @@ router.get("/:householdId/balances", requireHouseholdMember, getBalances);
 router.get("/:householdId/owed-to-me", requireHouseholdMember, getOwedToMe);
 router.get("/:householdId/amounts-owed", requireHouseholdMember, getAmountsOwed);
 router.post("/:householdId/settlements", requireHouseholdMember, createSettlement);
+router.get("/:householdId/budgets", requireHouseholdMember, getBudgets);
+router.post("/:householdId/budgets", requireHouseholdMember, saveBudget);
 
 module.exports = router;
