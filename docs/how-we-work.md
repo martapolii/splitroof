@@ -11,8 +11,8 @@ The board is here: https://github.com/users/martapolii/projects/6
 3. Set its **Status** to **In progress**
 4. Get the newest dev and make your branch off it, named like `frontend/89-budget-progress`
 5. Do the work and commit as you go
-6. Push your branch and open a pull request with **base: dev**, pick a reviewer under **Reviewers** and set the task to **In review**
-7. Link your task in the **Development** box of the pull request
+6. Push your branch and open a pull request with **base: dev**, and pick a reviewer under **Reviewers**
+7. Link your task in the **Development** box of the pull request. The task moves to **In review** by itself
 8. Wait for the checks to go green and for the review. Fix any comments on the same branch
 9. Once it's approved and merged into dev, put your real hours in **Actual hours** and click **Close issue**
 10. Look at the task's **Unblocks** line and tell those owners in the group chat
@@ -42,7 +42,7 @@ The board is here: https://github.com/users/martapolii/projects/6
 ## Part 1. Find your task
 
 1. Open the board. It opens on the **Ready to start** tab (1). These are Iteration 2 tasks where nothing they need is still open, so you can start them right now
-2. Find your name under Assignees. If you have more than one, take the one with the lowest **Step**, and P0 before P1 and P2 (2). The list is already sorted that way
+2. Find your name under Assignees. If you have more than one, take the one with the lowest **Step**, and P0 before P1 and P2 (2)
 
    ![The Ready to start tab with the Priority and Step columns](guide_images/01_board_ready.png)
 
@@ -160,7 +160,7 @@ Never commit passwords, API keys or Firebase keys. Ask Mohammed A for the Fireba
 6. Click the gear next to **Reviewers** (4) and pick a teammate to review it
 7. Click **Create pull request** (5)
 8. On the pull request page, click the gear next to **Development** on the right and pick your task. That's the link between the pull request and the task
-9. On the board set your task's **Status** to **In review**, so everyone can see it's waiting for a review
+9. The board moves your task to **In review** by itself once it's linked, so everyone can see it's waiting for a review. If it hasn't moved after a minute, set the **Status** yourself
 10. Wait for the checks and the review. Here is a pull request that went in the right way:
 
     ![A merged pull request into dev with its review and task](guide_images/06_merged_pull_request.png)
@@ -194,7 +194,7 @@ GitHub only closes a task by itself when the merge goes into main. Ours go into 
 ## If something goes wrong
 
 - **The pull request says base: main.** Click **Edit** next to the title on the pull request page and change the base to dev. If you can't, close it and open a new one into dev
-- **You forgot to link the task.** Open the pull request, click the gear next to **Development** and pick your task. You can do this any time before or after the merge
+- **You forgot to link the task.** Open the pull request, click the gear next to **Development** and pick your task
 - **The checks are red.** Click **Checks** on the pull request to see which part failed. Fix it on the same branch and push again
 - **Your task is Waiting.** Look at its **Needs first**. Once everything there is closed you can start, even if the board hasn't moved it to Ready yet
 - **You're stuck on something that isn't another task** (a question, an account, a bug). Set the **Status** to **Blocked** and write in a comment what you're stuck on, then tell me in the chat
