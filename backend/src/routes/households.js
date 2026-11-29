@@ -466,6 +466,109 @@ async function getOwedToMe(req, res, next) {
   }
 }
 
+// Today's date in Toronto time as "YYYY-MM-DD". The server runs on UTC, so without
+// the time zone a payment made in the evening would be saved with tomorrow's date.
+function torontoToday(now = new Date(Date.now())) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type) => parts.find((p) => p.type === type).value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+// What is owed between the signed-in member and the other members, both ways, and
+// the payments between them (BH2, #84). The debts come from the same debt service as
+// Who Owes Me and /debts, so the numbers match. The user comes from the token.
+async function getAmountsOwed(req, res, next) {
+  try {
+    const me = req.user.uid;
+    const snap = await db()
+      .collection("expenses")
+      .where("householdId", "==", req.household.id)
+      .get();
+    const settlements = await loadSettlements(req.household.id);
+    const debts = debtsBetweenMembers(snap.docs.map((doc) => doc.data()), settlements);
+
+    const myDebts = debts.filter((debt) => debt.fromUserId === me || debt.toUserId === me);
+    const myPayments = settlements
+      .filter((payment) => payment.payerId === me || payment.receiverId === me)
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+
+    const usernames = new Map();
+    const ids = new Set([
+      ...myDebts.flatMap((debt) => [debt.fromUserId, debt.toUserId]),
+      ...myPayments.flatMap((payment) => [payment.payerId, payment.receiverId]),
+    ]);
+    await Promise.all([...ids].map(async (uid) => {
+      const userSnap = await db().collection("users").doc(uid).get();
+      usernames.set(uid, userSnap.data()?.username || uid);
+    }));
+
+    const owedToMe = myDebts
+      .filter((debt) => debt.toUserId === me)
+      .map((debt) => ({ userId: debt.fromUserId, username: usernames.get(debt.fromUserId), amountCents: debt.amountCents }));
+    const iOwe = myDebts
+      .filter((debt) => debt.fromUserId === me)
+      .map((debt) => ({ userId: debt.toUserId, username: usernames.get(debt.toUserId), amountCents: debt.amountCents }));
+
+    return res.json({
+      owedToMe,
+      totalOwedToMeCents: owedToMe.reduce((sum, row) => sum + row.amountCents, 0),
+      iOwe,
+      totalIOweCents: iOwe.reduce((sum, row) => sum + row.amountCents, 0),
+      payments: myPayments.map((payment) => ({
+        payerId: payment.payerId,
+        payerUsername: usernames.get(payment.payerId),
+        receiverId: payment.receiverId,
+        receiverUsername: usernames.get(payment.receiverId),
+        amountCents: payment.amountCents,
+        date: payment.date,
+      })),
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// Saves a payment in the settlements collection (BH2, #84). The payer is the
+// signed-in user, taken from the token and never from the request. Only the basic
+// checks are here. The payment rules are #207 and the one-transaction save is #208.
+async function createSettlement(req, res, next) {
+  try {
+    const receiverId = typeof req.body?.receiverId === "string" ? req.body.receiverId.trim() : "";
+    const amountCents = req.body?.amountCents;
+    const date = req.body?.date === undefined
+      ? torontoToday()
+      : (typeof req.body.date === "string" ? req.body.date.trim() : "");
+
+    if (!receiverId) {
+      throw httpError(400, "Receiver is required");
+    }
+    if (!Number.isSafeInteger(amountCents) || amountCents < 1) {
+      throw httpError(400, "Amount must be a whole number of cents greater than zero");
+    }
+    if (!isCalendarDate(date)) {
+      throw httpError(400, "Date must be YYYY-MM-DD");
+    }
+
+    const settlement = {
+      householdId: req.household.id,
+      date,
+      payerId: req.user.uid,
+      receiverId,
+      amountCents,
+    };
+    const ref = db().collection("settlements").doc();
+    await ref.set(settlement);
+    return res.status(201).json({ id: ref.id, ...settlement });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 router.post("/", createHousehold);
 router.post("/join", joinHousehold);
 router.get("/current", loadCurrentHousehold, requireHouseholdMember, getCurrentHousehold);
@@ -476,5 +579,7 @@ router.post("/:householdId/expenses", requireHouseholdMember, createExpense);
 router.get("/:householdId/debts", requireHouseholdMember, getDebts);
 router.get("/:householdId/balances", requireHouseholdMember, getBalances);
 router.get("/:householdId/owed-to-me", requireHouseholdMember, getOwedToMe);
+router.get("/:householdId/amounts-owed", requireHouseholdMember, getAmountsOwed);
+router.post("/:householdId/settlements", requireHouseholdMember, createSettlement);
 
 module.exports = router;
