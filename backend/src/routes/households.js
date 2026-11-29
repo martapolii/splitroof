@@ -424,14 +424,26 @@ async function createExpense(req, res, next) {
   }
 }
 
-// Who owes whom, between any two members (HA6, #78). Built from the saved shares.
+// Payments recorded in this household (BH2, #206). The list is empty until the
+// settlement API (#84) starts saving them, so amounts do not change before then.
+async function loadSettlements(householdId) {
+  const snap = await db()
+    .collection("settlements")
+    .where("householdId", "==", householdId)
+    .get();
+  return snap.docs.map((doc) => doc.data());
+}
+
+// Who owes whom, between any two members (HA6, #78). Built from the saved shares,
+// with recorded payments taken off the debt between their payer and receiver (#206).
 async function getDebts(req, res, next) {
   try {
     const snap = await db()
       .collection("expenses")
       .where("householdId", "==", req.household.id)
       .get();
-    const debts = debtsBetweenMembers(snap.docs.map((doc) => doc.data()));
+    const settlements = await loadSettlements(req.household.id);
+    const debts = debtsBetweenMembers(snap.docs.map((doc) => doc.data()), settlements);
 
     const usernames = new Map();
     const ids = new Set(debts.flatMap((debt) => [debt.fromUserId, debt.toUserId]));
@@ -477,9 +489,11 @@ async function getOwedToMe(req, res, next) {
       .collection("expenses")
       .where("householdId", "==", req.household.id)
       .get();
+    const settlements = await loadSettlements(req.household.id);
     const { owed, totalCents } = sharesOwedToUser(
       req.user.uid,
-      snap.docs.map((doc) => doc.data())
+      snap.docs.map((doc) => doc.data()),
+      settlements
     );
 
     const owedToMe = await Promise.all(owed.map(async (row) => {
