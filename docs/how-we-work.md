@@ -14,7 +14,7 @@ The board is here: https://github.com/users/martapolii/projects/6
 6. Push your branch and open a pull request with **base: dev**, and pick a reviewer under **Reviewers**
 7. Link your task in the **Development** box of the pull request. The task moves to **In review** by itself
 8. Wait for the checks to go green and for the review. Fix any comments on the same branch
-9. Once it's approved and merged into dev, put your real hours in **Actual hours** and click **Close issue**
+9. Once it's approved I merge it into dev. Then put your real hours in **Actual hours** and click **Close issue**
 10. Look at the task's **Unblocks** line and tell those owners in the group chat
 
 ## Why we do it this way
@@ -37,7 +37,7 @@ The board is here: https://github.com/users/martapolii/projects/6
 | Pull request | asking for your branch to be added to dev. It's how you hand in |
 | Review | a teammate reads your pull request and approves it or asks for changes |
 | Checks | the tests GitHub runs on every pull request (the API tests, a check that the API starts, and the UI tests) |
-| Merge | your pull request gets added to dev |
+| Merge | your pull request gets added to dev. I do the merges |
 
 ## Part 1. Find your task
 
@@ -177,7 +177,7 @@ Never commit passwords, API keys or Firebase keys. Ask Mohammed A for the Fireba
 
     The fix goes onto the same pull request by itself. Don't open a new one. Reply on the pull request that it's fixed
 
-The pull request gets merged into dev once a teammate has approved it and the checks are green.
+I do the merges. Once a teammate has approved it and the checks are green, I merge it into dev, so don't click the Merge button yourself.
 
 ## Part 6. After the merge
 
