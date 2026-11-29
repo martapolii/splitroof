@@ -1,5 +1,5 @@
 .budget-progress-page {
-  padding: 24px;
+  padding: 8px 0;
 }
 
 .progress-grid {
@@ -10,5 +10,5 @@
 }
 
 .budget-error {
-  color: #b91c1c;
+  color: #f87171;
 }

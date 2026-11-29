@@ -1,29 +1,28 @@
+import { formatCents } from "../utils/expenseSplit.js";
 import "./CategoryProgress.css";
 
-function formatMoney(amount) {
-  return `$${Number(amount).toFixed(2)}`;
-}
-
-function getStatus(percent) {
-  if (percent >= 100) return "over";
-  if (percent >= 90) return "warning";
+// Warning at 90%, over at 100%. Whole-number math, so $179.99 of $200 does not warn early.
+export function budgetStatus(spentCents, limitCents) {
+  if (spentCents >= limitCents) return "over";
+  if (spentCents * 100 >= limitCents * 90) return "warning";
   return "ok";
 }
 
-export default function CategoryProgress({ category, limit, spent, left }) {
-  // No budget set for this category yet.
-  if (!limit) {
+export default function CategoryProgress({ category, limitCents = 0, spentCents = 0 }) {
+  // No budget saved for this category yet.
+  if (!limitCents) {
     return (
       <div className="progress-card">
         <h3>{category}</h3>
-        <p>No budget set. Spent so far: {formatMoney(spent || 0)}</p>
+        <p>No budget set. Spent so far: {formatCents(spentCents)}</p>
       </div>
     );
   }
 
-  const percent = Math.round((spent / limit) * 100);
-  const status = getStatus(percent);
+  const status = budgetStatus(spentCents, limitCents);
+  const percent = Math.floor((spentCents * 100) / limitCents);
   const barWidth = Math.min(percent, 100);
+  const leftCents = limitCents - spentCents;
 
   return (
     <div className={`progress-card ${status}`}>
@@ -40,7 +39,8 @@ export default function CategoryProgress({ category, limit, spent, left }) {
       </div>
 
       <p>
-        {formatMoney(spent)} spent of {formatMoney(limit)}, {formatMoney(left)} left ({percent}%)
+        {formatCents(spentCents)} spent of {formatCents(limitCents)},{" "}
+        {leftCents >= 0 ? `${formatCents(leftCents)} left` : `${formatCents(-leftCents)} over`} ({percent}%)
       </p>
 
       {status === "warning" && (
