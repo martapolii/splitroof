@@ -1,0 +1,37 @@
+name: Close Tasks on Dev Merge
+
+# GitHub only closes linked issues on merges into the default branch (main), so this does it for dev
+on:
+  pull_request:
+    types: [ closed ]
+    branches: [ dev ]
+
+permissions:
+  issues: write
+  pull-requests: read
+
+jobs:
+  close-tasks:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close Linked Issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          issues=$(gh pr view "$PR" --repo "$REPO" --json closingIssuesReferences --jq '.closingIssuesReferences[].number')
+          if [ -z "$issues" ]; then
+            echo "No linked issues to close for PR #$PR"
+            exit 0
+          fi
+          for n in $issues; do
+            state=$(gh issue view "$n" --repo "$REPO" --json state --jq '.state')
+            if [ "$state" = "CLOSED" ]; then
+              echo "Issue #$n is already closed, skipping"
+              continue
+            fi
+            gh issue close "$n" --repo "$REPO" --reason completed
+            echo "Closed issue #$n"
+          done
