@@ -236,7 +236,9 @@ async function getCurrentHousehold(req, res, next) {
       }))
       .sort((a, b) => a.uid.localeCompare(b.uid));
 
-    const mine = runningBalances(req.household.memberIds, expenses)
+    // Recorded payments count in the balance too (#205)
+    const settlements = await loadSettlements(req.household.id);
+    const mine = runningBalances(req.household.memberIds, expenses, settlements)
       .find((row) => row.userId === req.user.uid);
 
     return res.json({
@@ -467,7 +469,8 @@ async function getDebts(req, res, next) {
 }
 
 // Every balance screen reads this. The list is the full household, not the
-// recent-expenses page, so an older share still counts.
+// recent-expenses page, so an older share still counts. Recorded payments count
+// too (#205).
 async function getBalances(req, res, next) {
   try {
     const snap = await db()
@@ -475,7 +478,8 @@ async function getBalances(req, res, next) {
       .where("householdId", "==", req.household.id)
       .get();
     const expenses = snap.docs.map((doc) => doc.data());
-    return res.json(runningBalances(req.household.memberIds, expenses));
+    const settlements = await loadSettlements(req.household.id);
+    return res.json(runningBalances(req.household.memberIds, expenses, settlements));
   } catch (err) {
     return next(err);
   }

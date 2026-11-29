@@ -15,16 +15,22 @@ function wholeCents(value) {
   return Number.isSafeInteger(value) ? value : null;
 }
 
-// One running balance per person, in cents, from saved expense shares.
+// One running balance per person, in cents, from saved expense shares and payments.
 // Positive means the household owes them. Negative means they owe the household.
 // The balance screens (GET .../balances) and the dashboard (GET /current) both use
-// this instead of adding up shares themselves. Settlements are not applied here.
-function runningBalances(memberIds, expenses) {
+// this instead of adding up shares themselves.
+// BH2 (#205): a recorded payment (settlement) counts like a share the payer covered
+// for the receiver: the payer's balance goes up by the amount and the receiver's
+// goes down, so the balances still add up to zero.
+function runningBalances(memberIds, expenses, settlements = []) {
   if (!Array.isArray(memberIds)) {
     throw badRequest("Member IDs are required.");
   }
   if (!Array.isArray(expenses)) {
     throw badRequest("Expenses must be a list.");
+  }
+  if (!Array.isArray(settlements)) {
+    throw badRequest("Settlements must be a list.");
   }
 
   const order = [];
@@ -71,6 +77,29 @@ function runningBalances(memberIds, expenses) {
       ensure(userId);
       balances.set(userId, balances.get(userId) - owed);
     }
+  }
+
+  for (const settlement of settlements) {
+    if (!settlement || typeof settlement !== "object") {
+      throw badRequest("Each payment must include a payer and a receiver.");
+    }
+
+    const amount = wholeCents(settlement.amountCents);
+    if (amount === null || amount <= 0) {
+      throw badRequest("Each payment amount must be a whole number of cents greater than zero.");
+    }
+    if (typeof settlement.payerId !== "string" || !settlement.payerId ||
+        typeof settlement.receiverId !== "string" || !settlement.receiverId) {
+      throw badRequest("Each payment must name who paid and who received it.");
+    }
+    if (settlement.payerId === settlement.receiverId) {
+      throw badRequest("A payment must go from one person to a different person.");
+    }
+
+    ensure(settlement.payerId);
+    ensure(settlement.receiverId);
+    balances.set(settlement.payerId, balances.get(settlement.payerId) + amount);
+    balances.set(settlement.receiverId, balances.get(settlement.receiverId) - amount);
   }
 
   return order.map((userId) => ({ userId, balanceCents: balances.get(userId) }));
