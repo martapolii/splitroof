@@ -26,6 +26,7 @@ const links = [
   { to: "/expenses/new", label: "Add Expense" },
   { to: "/balances", label: "Balances" },
   { to: "/owed", label: "Who Owes Me" },
+  { to: "/what-i-owe", label: "What Do I Owe" }, 
   { to: "/household", label: "Household" },
 ];
 
