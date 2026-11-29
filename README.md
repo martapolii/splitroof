@@ -52,6 +52,8 @@ The folders above describe the planned structure and may be added as implementat
 4. Open a pull request linked to the issue.
 5. Request review from another team member before merging.
 
+The step by step version with pictures is in [docs/how-we-work.md](docs/how-we-work.md).
+
 Do not commit passwords, API keys, Firebase credentials, or other secrets. Use environment variables for local and deployed configuration.
 
 ## Scope exclusions for Release 1.0
