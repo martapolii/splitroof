@@ -535,7 +535,9 @@ async function getAmountsOwed(req, res, next) {
 
 // Saves a payment in the settlements collection (BH2, #84). The payer is the
 // signed-in user, taken from the token and never from the request. Only the basic
-// checks are here. The payment rules are #207 and the one-transaction save is #208.
+// checks are here, plus two asked for in review: the receiver must be a member of the
+// household and cannot be the payer. The other payment rules are #207 and the
+// one-transaction save is #208.
 async function createSettlement(req, res, next) {
   try {
     const receiverId = typeof req.body?.receiverId === "string" ? req.body.receiverId.trim() : "";
@@ -546,6 +548,12 @@ async function createSettlement(req, res, next) {
 
     if (!receiverId) {
       throw httpError(400, "Receiver is required");
+    }
+    if (receiverId === req.user.uid) {
+      throw httpError(400, "You cannot pay yourself");
+    }
+    if (!req.household.memberIds.includes(receiverId)) {
+      throw httpError(400, "The receiver must be a member of this household");
     }
     if (!Number.isSafeInteger(amountCents) || amountCents < 1) {
       throw httpError(400, "Amount must be a whole number of cents greater than zero");

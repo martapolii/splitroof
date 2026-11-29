@@ -202,6 +202,33 @@ describe("POST /settlements and GET /amounts-owed (BH2, #84)", () => {
     expect(saved.body.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
+  // Asked for in the review of #259: a payment must go to a different person
+  // who is in the household. Paying yourself would break the balances for everyone
+  // (the balance service refuses it), and a stranger would show up in the balances.
+  it("returns 400 when you pay yourself and saves nothing", async () => {
+    const res = await postAs("sam-token", SETTLEMENTS, { receiverId: "sam", amountCents: 500 });
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(db.docs).filter((key) => key.startsWith("settlements/"))).toEqual([]);
+  });
+
+  it.each([
+    ["someone who is not in the household", "zed"],
+    ["a person who does not exist", "nobody"],
+  ])("returns 400 when the receiver is %s and saves nothing", async (_name, receiverId) => {
+    const res = await postAs("sam-token", SETTLEMENTS, { receiverId, amountCents: 500 });
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(db.docs).filter((key) => key.startsWith("settlements/"))).toEqual([]);
+  });
+
+  it("still saves a payment to another member of the household", async () => {
+    const res = await postAs("sam-token", SETTLEMENTS, { receiverId: "pat", amountCents: 500 });
+
+    expect(res.status).toBe(201);
+    expect(res.body.receiverId).toBe("pat");
+  });
+
   // Only the basic checks are in this task. The payment rules are #207.
   it.each([
     ["no receiver", { amountCents: 500 }],
