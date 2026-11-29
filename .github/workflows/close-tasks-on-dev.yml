@@ -1,6 +1,7 @@
 name: Close Tasks on Dev Merge
 
 # GitHub only closes linked issues on merges into the default branch (main), so this does it for dev
+# (tasks linked in the Development box or named with Closes/Fixes/Resolves #N in the description)
 on:
   pull_request:
     types: [ closed ]
@@ -21,17 +22,36 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          issues=$(gh pr view "$PR" --repo "$REPO" --json closingIssuesReferences --jq '.closingIssuesReferences[].number')
+          linked=$(gh pr view "$PR" --repo "$REPO" --json closingIssuesReferences --jq '.closingIssuesReferences[] | select(.repository.owner.login + "/" + .repository.name == env.REPO) | .number')
+          # GitHub doesn't link "Closes #N" in the description on PRs into dev, so read those too
+          body=$(gh pr view "$PR" --repo "$REPO" --json body --jq '.body')
+          keywords=$(printf '%s\n' "$body" | grep -oiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]*:?[[:space:]]*#[0-9]+\b' | sed -E 's/.*#//')
+          issues=$(printf '%s\n%s\n' "$linked" "$keywords" | grep -E '^[0-9]+$' | sort -un)
           if [ -z "$issues" ]; then
             echo "No linked issues to close for PR #$PR"
             exit 0
           fi
           for n in $issues; do
-            state=$(gh issue view "$n" --repo "$REPO" --json state --jq '.state')
-            if [ "$state" = "CLOSED" ]; then
+            # a typo or deleted issue shouldn't stop the others
+            if ! info=$(gh issue view "$n" --repo "$REPO" --json state,url --jq '.state + " " + .url'); then
+              echo "Couldn't look up #$n, skipping"
+              continue
+            fi
+            # gh issue view also finds pull requests, so only close real issues in this repo
+            case "$info" in
+              *"/$REPO/issues/"*) ;;
+              *)
+                echo "#$n is a pull request or not in this repo, skipping"
+                continue
+                ;;
+            esac
+            if [ "${info%% *}" != "OPEN" ]; then
               echo "Issue #$n is already closed, skipping"
               continue
             fi
-            gh issue close "$n" --repo "$REPO" --reason completed
-            echo "Closed issue #$n"
+            if gh issue close "$n" --repo "$REPO" --reason completed; then
+              echo "Closed issue #$n"
+            else
+              echo "Couldn't close issue #$n"
+            fi
           done
