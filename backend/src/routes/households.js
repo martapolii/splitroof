@@ -6,6 +6,7 @@ const { debtsBetweenMembers } = require("../services/debtService");
 const { splitEqualExpense, percentageSharesInCents } = require("../services/splitService");
 const { runningBalances } = require("../services/balanceService");
 const { sharesOwedToUser } = require("../services/owedService");
+const { householdSpendingCents, spendingByCategory, spendingByMember } = require("../services/spendingService");
 
 const router = express.Router();
 // Every household route requires a signed-in user. Putting this here means any
@@ -182,61 +183,17 @@ async function getCurrentHousehold(req, res, next) {
     const expenses = snap.docs.map((doc) => doc.data());
     const month = torontoMonth();
 
-    // Use the same Toronto month for the spending total and report (#141)
-    const monthlyExpenses = expenses.filter((expense) =>
-      String(expense.date || "").startsWith(`${month}-`)
-    );
-    const spentCents = monthlyExpenses.reduce(
-      (sum, expense) => sum + expense.amountCents,
-      0
-    );
-
-    const categoryTotals = new Map();
-    const memberTotals = new Map();
+    // The spending totals come from the spending service, so the dashboard and the
+    // assistant use the same numbers (HM18, #242). All three use the same Toronto
+    // month (#141).
     const usernames = new Map(members.map(({ uid, username }) => [uid, username]));
+    const spentCents = householdSpendingCents(expenses, month);
+    const byCategory = spendingByCategory(expenses, month);
+    const byMember = spendingByMember(expenses, month, usernames);
 
-    for (const expense of monthlyExpenses) {
-      const category = expense.category || "Other";
-      categoryTotals.set(
-        category,
-        (categoryTotals.get(category) || 0) + expense.amountCents
-      );
-
-      // Add each member's saved share to their monthly and category totals (#141)
-      for (const share of expense.shares) {
-        if (share.amountCents === 0) continue;
-
-        const uid = shareUserId(share);
-        const member = memberTotals.get(uid) || {
-          totalCents: 0,
-          categories: new Map(),
-        };
-
-        member.totalCents += share.amountCents;
-        member.categories.set(
-          category,
-          (member.categories.get(category) || 0) + share.amountCents
-        );
-        memberTotals.set(uid, member);
-      }
-    }
-
-    const toCategoryRows = (totals) =>
-      [...totals]
-        .map(([category, totalCents]) => ({ category, totalCents }))
-        .sort((a, b) => a.category.localeCompare(b.category));
-
-    const byCategory = toCategoryRows(categoryTotals);
-    const byMember = [...memberTotals]
-      .map(([uid, member]) => ({
-        uid,
-        username: usernames.get(uid) || uid,
-        totalCents: member.totalCents,
-        categories: toCategoryRows(member.categories),
-      }))
-      .sort((a, b) => a.uid.localeCompare(b.uid));
-
-    const mine = runningBalances(req.household.memberIds, expenses)
+    // Recorded payments count in the balance too (#205)
+    const settlements = await loadSettlements(req.household.id);
+    const mine = runningBalances(req.household.memberIds, expenses, settlements)
       .find((row) => row.userId === req.user.uid);
 
     return res.json({
@@ -467,7 +424,8 @@ async function getDebts(req, res, next) {
 }
 
 // Every balance screen reads this. The list is the full household, not the
-// recent-expenses page, so an older share still counts.
+// recent-expenses page, so an older share still counts. Recorded payments count
+// too (#205).
 async function getBalances(req, res, next) {
   try {
     const snap = await db()
@@ -475,7 +433,8 @@ async function getBalances(req, res, next) {
       .where("householdId", "==", req.household.id)
       .get();
     const expenses = snap.docs.map((doc) => doc.data());
-    return res.json(runningBalances(req.household.memberIds, expenses));
+    const settlements = await loadSettlements(req.household.id);
+    return res.json(runningBalances(req.household.memberIds, expenses, settlements));
   } catch (err) {
     return next(err);
   }
