@@ -1378,3 +1378,95 @@ describe("GET /api/households/current dashboard numbers (#93)", () => {
     expect(res.body.spentCents).toBe(1500);
   });
 });
+
+describe("GET /api/households/:householdId/balance-summary (OC1)", () => {
+  const path = "/api/households/houseA/balance-summary";
+  const get = (url = path) => request(app).get(url).set("Authorization", "Bearer sam-token");
+
+  beforeEach(() => {
+    seed();
+    authenticate();
+    db.docs["households/houseA"].memberIds = ["alex", "sam", "pat"];
+    db.docs["users/pat"] = { username: "Pat" };
+  });
+
+  function expense(id, date, payerId, shares, householdId = "houseA") {
+    const amountCents = shares.reduce((sum, share) => sum + share.amountCents, 0);
+    db.docs[`expenses/${id}`] = { householdId, description: id, date, payerId, amountCents, shares };
+  }
+
+  it("shows the signed-in member owing $45 across three expenses, matching /balances and /debts", async () => {
+    for (const [id, date] of [["gas", "2026-11-01"], ["food", "2026-11-02"], ["water", "2026-11-03"]]) {
+      expense(id, date, "alex", [
+        { userId: "alex", amountCents: 1500 },
+        { memberId: "sam", amountCents: 1500 },
+      ]);
+    }
+    expense("before-joining", "2026-10-18", "alex", [{ userId: "alex", amountCents: 900 }]);
+    expense("other-house", "2026-11-04", "alex", [{ userId: "sam", amountCents: 50000 }], "houseB");
+
+    const summary = await get(path + "?userId=alex");
+    const balances = await get("/api/households/houseA/balances");
+    const debts = await get("/api/households/houseA/debts");
+    expect(summary.status).toBe(200);
+    expect(summary.body.netBalanceCents).toBe(-4500);
+    expect(balances.body).toContainEqual({ userId: "sam", balanceCents: summary.body.netBalanceCents });
+    expect(summary.body.directDebts).toEqual([
+      { userId: "alex", username: "Alex", direction: "iOwe", amountCents: 4500 },
+    ]);
+    expect(debts.body.debts).toContainEqual(expect.objectContaining({
+      fromUserId: "sam", toUserId: "alex", amountCents: 4500,
+    }));
+    expect(summary.body.expenses.map(e => e.id)).toEqual(["water", "food", "gas"]);
+    expect(summary.body.expenses[0]).toEqual({
+      id: "water", date: "2026-11-03", description: "water", amountCents: 3000,
+      myShareCents: 1500, payerId: "alex", paidByMe: false,
+    });
+  });
+
+  it("includes older expenses, including one I paid even though I had no share", async () => {
+    expense("old", "2026-10-01", "sam", [{ userId: "alex", amountCents: 400 }]);
+    for (let i = 0; i < 51; i++) {
+      expense("recent-" + i, "2026-11-12", "alex", [{ userId: "sam", amountCents: 1 }]);
+    }
+    const { body } = await get();
+    expect(body.expenses).toHaveLength(52);
+    expect(body.expenses[51]).toEqual(expect.objectContaining({ id: "old", paidByMe: true, myShareCents: 0 }));
+    expect(body.directDebts).toEqual([{ userId: "alex", username: "Alex", direction: "owedToMe", amountCents: 349 }]);
+  });
+
+  it("returns only my payments, and the four parts add up to my net balance", async () => {
+    expense("a", "2026-11-01", "alex", [{ userId: "sam", amountCents: 2000 }]);
+    expense("b", "2026-11-02", "sam", [{ userId: "pat", amountCents: 800 }]);
+    function record(id, payerId, receiverId, amountCents) {
+      db.docs[`settlements/${id}`] = { householdId: "houseA", date: "2026-11-03", payerId, receiverId, amountCents };
+    }
+    record("made", "sam", "alex", 500);
+    record("received", "pat", "sam", 100);
+    record("other", "alex", "pat", 25);
+    const { body } = await get();
+    expect(body.payments).toHaveLength(2);
+    expect(body.payments).toEqual(expect.arrayContaining([
+      expect.objectContaining({ payerId: "sam", receiverId: "alex", amountCents: 500 }),
+      expect.objectContaining({ payerId: "pat", receiverId: "sam", amountCents: 100 }),
+    ]));
+    expect(body.breakdown).toEqual({
+      expensesPaidCents: 800, mySharesCents: 2000, paymentsMadeCents: 500, paymentsReceivedCents: 100,
+    });
+    expect(body.netBalanceCents).toBe(-800);
+  });
+
+  it("returns an empty summary for a settled member with no activity", async () => {
+    const { body } = await get();
+    expect(body).toEqual({
+      netBalanceCents: 0, directDebts: [], expenses: [], payments: [],
+      breakdown: { expensesPaidCents: 0, mySharesCents: 0, paymentsMadeCents: 0, paymentsReceivedCents: 0 },
+    });
+  });
+
+  it("requires sign-in and household membership", async () => {
+    expect((await request(app).get(path)).status).toBe(401);
+    db.docs["households/houseA"].memberIds = ["alex"];
+    expect((await get()).status).toBe(403);
+  });
+});

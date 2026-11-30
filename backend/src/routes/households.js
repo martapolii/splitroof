@@ -480,55 +480,99 @@ function torontoToday(now = new Date(Date.now())) {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-// What is owed between the signed-in member and the other members, both ways, and
-// the payments between them (BH2, #84). The debts come from the same debt service as
-// Who Owes Me and /debts, so the numbers match. The user comes from the token.
+// Read the whole household once so Settle Up and What Do I Owe use the same
+// personal debts and payment history. Both routes take the member from the token.
+async function loadMemberActivity(householdId, me) {
+  const [expenseSnap, settlements] = await Promise.all([
+    db().collection("expenses").where("householdId", "==", householdId).get(),
+    loadSettlements(householdId),
+  ]);
+  const expenses = expenseSnap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+  const debts = debtsBetweenMembers(expenses, settlements);
+  const myDebts = debts.filter((debt) => debt.fromUserId === me || debt.toUserId === me);
+  const myPayments = settlements
+    .filter((payment) => payment.payerId === me || payment.receiverId === me)
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+
+  const usernames = new Map();
+  const ids = new Set([
+    ...myDebts.flatMap((debt) => [debt.fromUserId, debt.toUserId]),
+    ...myPayments.flatMap((payment) => [payment.payerId, payment.receiverId]),
+  ]);
+  await Promise.all([...ids].map(async (uid) => {
+    const userSnap = await db().collection("users").doc(uid).get();
+    usernames.set(uid, userSnap.data()?.username || uid);
+  }));
+
+  const owedToMe = myDebts
+    .filter((debt) => debt.toUserId === me)
+    .map((debt) => ({ userId: debt.fromUserId, username: usernames.get(debt.fromUserId), amountCents: debt.amountCents }));
+  const iOwe = myDebts
+    .filter((debt) => debt.fromUserId === me)
+    .map((debt) => ({ userId: debt.toUserId, username: usernames.get(debt.toUserId), amountCents: debt.amountCents }));
+
+  const payments = myPayments.map(payment => ({
+    payerId: payment.payerId,
+    payerUsername: usernames.get(payment.payerId),
+    receiverId: payment.receiverId,
+    receiverUsername: usernames.get(payment.receiverId),
+    amountCents: payment.amountCents,
+    date: payment.date,
+  }));
+  return { expenses, settlements, owedToMe, iOwe, payments };
+}
+
 async function getAmountsOwed(req, res, next) {
   try {
-    const me = req.user.uid;
-    const snap = await db()
-      .collection("expenses")
-      .where("householdId", "==", req.household.id)
-      .get();
-    const settlements = await loadSettlements(req.household.id);
-    const debts = debtsBetweenMembers(snap.docs.map((doc) => doc.data()), settlements);
-
-    const myDebts = debts.filter((debt) => debt.fromUserId === me || debt.toUserId === me);
-    const myPayments = settlements
-      .filter((payment) => payment.payerId === me || payment.receiverId === me)
-      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-
-    const usernames = new Map();
-    const ids = new Set([
-      ...myDebts.flatMap((debt) => [debt.fromUserId, debt.toUserId]),
-      ...myPayments.flatMap((payment) => [payment.payerId, payment.receiverId]),
-    ]);
-    await Promise.all([...ids].map(async (uid) => {
-      const userSnap = await db().collection("users").doc(uid).get();
-      usernames.set(uid, userSnap.data()?.username || uid);
-    }));
-
-    const owedToMe = myDebts
-      .filter((debt) => debt.toUserId === me)
-      .map((debt) => ({ userId: debt.fromUserId, username: usernames.get(debt.fromUserId), amountCents: debt.amountCents }));
-    const iOwe = myDebts
-      .filter((debt) => debt.fromUserId === me)
-      .map((debt) => ({ userId: debt.toUserId, username: usernames.get(debt.toUserId), amountCents: debt.amountCents }));
-
+    const { owedToMe, iOwe, payments } = await loadMemberActivity(req.household.id, req.user.uid);
     return res.json({
       owedToMe,
       totalOwedToMeCents: owedToMe.reduce((sum, row) => sum + row.amountCents, 0),
       iOwe,
       totalIOweCents: iOwe.reduce((sum, row) => sum + row.amountCents, 0),
-      payments: myPayments.map((payment) => ({
-        payerId: payment.payerId,
-        payerUsername: usernames.get(payment.payerId),
-        receiverId: payment.receiverId,
-        receiverUsername: usernames.get(payment.receiverId),
-        amountCents: payment.amountCents,
-        date: payment.date,
-      })),
+      payments,
     });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function getBalanceSummary(req, res, next) {
+  try {
+    const me = req.user.uid;
+    const { expenses, settlements, owedToMe, iOwe, payments } = await loadMemberActivity(req.household.id, me);
+    const balance = runningBalances(req.household.memberIds, expenses, settlements)
+      .find(row => row.userId === me);
+    const myExpenses = [];
+    let expensesPaidCents = 0;
+    let mySharesCents = 0;
+
+    for (const expense of expenses) {
+      const shares = expense.shares.filter(share => shareUserId(share) === me);
+      const paidByMe = expense.payerId === me;
+      if (!paidByMe && shares.length === 0) continue;
+
+      const myShareCents = shares.reduce((sum, share) => sum + share.amountCents, 0);
+      if (paidByMe) expensesPaidCents += expense.amountCents;
+      mySharesCents += myShareCents;
+      myExpenses.push({
+        id: expense.id, date: expense.date, description: expense.description,
+        amountCents: expense.amountCents, payerId: expense.payerId, paidByMe, myShareCents,
+      });
+    }
+    myExpenses.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || a.id.localeCompare(b.id));
+
+    const directDebts = [
+      ...iOwe.map(row => ({ ...row, direction: "iOwe" })),
+      ...owedToMe.map(row => ({ ...row, direction: "owedToMe" })),
+    ];
+    const breakdown = {
+      expensesPaidCents,
+      mySharesCents,
+      paymentsMadeCents: payments.filter(p => p.payerId === me).reduce((sum, p) => sum + p.amountCents, 0),
+      paymentsReceivedCents: payments.filter(p => p.receiverId === me).reduce((sum, p) => sum + p.amountCents, 0),
+    };
+    return res.json({ netBalanceCents: balance.balanceCents, directDebts, expenses: myExpenses, payments, breakdown });
   } catch (err) {
     return next(err);
   }
@@ -589,6 +633,7 @@ router.get("/:householdId/debts", requireHouseholdMember, getDebts);
 router.get("/:householdId/balances", requireHouseholdMember, getBalances);
 router.get("/:householdId/owed-to-me", requireHouseholdMember, getOwedToMe);
 router.get("/:householdId/amounts-owed", requireHouseholdMember, getAmountsOwed);
+router.get("/:householdId/balance-summary", requireHouseholdMember, getBalanceSummary);
 router.post("/:householdId/settlements", requireHouseholdMember, createSettlement);
 
 module.exports = router;
