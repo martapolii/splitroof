@@ -1,0 +1,42 @@
+.page .App-body.settle {
+  padding: 0;
+}
+
+.page .App-body.settle .container:not(.container-2) {
+  width: 100%;
+  max-width: none;
+}
+
+.settle-form .frontend-button {
+  width: 100%;
+}
+
+.settle-note {
+  margin-bottom: 16px;
+}
+
+.settle-form select,
+.settle-form input[type="date"] {
+  position: relative;
+  padding-right: 40px;
+}
+
+.settle-form select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px 16px;
+}
+
+.settle-form input[type="date"]::-webkit-calendar-picker-indicator {
+  position: absolute;
+  right: 12px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  opacity: 1;
+  filter: invert(1);
+}

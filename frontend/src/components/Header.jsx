@@ -20,13 +20,13 @@ const ThemeToggle = ({ theme, onChange }) => (
   </div>
 );
 
-// Iteration 1 pages only. Budgets, Settle Up and settlement history come in Iteration 2.
 const links = [
   { to: "/dashboard", label: "Dashboard" },
   { to: "/expenses/new", label: "Add Expense" },
   { to: "/balances", label: "Balances" },
   { to: "/owed", label: "Who Owes Me" },
-  { to: "/what-i-owe", label: "What Do I Owe" }, 
+  { to: "/what-i-owe", label: "What Do I Owe" },
+  { to: "/settle", label: "Settle Up" },
   { to: "/household", label: "Household" },
   { to: "/budget-progress", label: "Budget Progress" },
 ];
