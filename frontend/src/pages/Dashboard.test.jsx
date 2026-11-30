@@ -102,13 +102,12 @@ test("shows budget status for categories with a limit and hides unbudgeted ones"
   expect(within(budgetSection).queryByText("Other")).not.toBeInTheDocument();
 });
 
-// #227: empty message when no budgets are configured for the month
+// #227: empty message when API omits budgetStatus or returns an empty array
 test("shows an empty message when no budgets are set for the month", async () => {
   HouseholdAPI.current.mockResolvedValue({
     ...household,
     spentCents: 0,
     balanceCents: 0,
-    budgetStatus: [],
   });
   render(<Dashboard />, { wrapper: MemoryRouter });
 

@@ -7,14 +7,6 @@ import Hero from '../components/Hero.jsx';
 import DashboardBudgetStatus from '../components/DashboardBudgetStatus.jsx'; // #227
 import { Link } from 'react-router-dom';
 
-// TEMP sample budgets until #226 adds budgetStatus to /households/current (#227)
-const SAMPLE_BUDGET_STATUS = [
-  { category: 'Groceries', limitCents: 20000, spentCents: 12000 },
-  { category: 'Utilities', limitCents: 20000, spentCents: 18000 },
-  { category: 'Entertainment', limitCents: 20000, spentCents: 20000 },
-  { category: 'Other', limitCents: 0, spentCents: 2500 },
-];
-
 const roundMoney = (value) => Math.round((Number(value) || 0) * 100) / 100;
 
 const formatMoney = (value) =>
@@ -114,7 +106,7 @@ const toChartData = (data = {}) => {
     spent: dollars(data.spentCents),
     balance: dollars(data.balanceCents),
     currentUser: memberName(members, data.user?.uid) || data.user?.username || '',
-    budgetStatus: Array.isArray(data.budgetStatus) ? data.budgetStatus : SAMPLE_BUDGET_STATUS, // #227
+    budgetStatus: Array.isArray(data.budgetStatus) ? data.budgetStatus : [], // #227
   };
 };
 
