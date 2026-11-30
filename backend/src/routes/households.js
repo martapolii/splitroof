@@ -6,6 +6,7 @@ const { debtsBetweenMembers } = require("../services/debtService");
 const { splitEqualExpense, percentageSharesInCents } = require("../services/splitService");
 const { runningBalances } = require("../services/balanceService");
 const { sharesOwedToUser } = require("../services/owedService");
+const { householdSpendingCents, spendingByCategory, spendingByMember } = require("../services/spendingService");
 
 const router = express.Router();
 // Every household route requires a signed-in user. Putting this here means any
@@ -182,61 +183,17 @@ async function getCurrentHousehold(req, res, next) {
     const expenses = snap.docs.map((doc) => doc.data());
     const month = torontoMonth();
 
-    // Use the same Toronto month for the spending total and report (#141)
-    const monthlyExpenses = expenses.filter((expense) =>
-      String(expense.date || "").startsWith(`${month}-`)
-    );
-    const spentCents = monthlyExpenses.reduce(
-      (sum, expense) => sum + expense.amountCents,
-      0
-    );
-
-    const categoryTotals = new Map();
-    const memberTotals = new Map();
+    // The spending totals come from the spending service, so the dashboard and the
+    // assistant use the same numbers (HM18, #242). All three use the same Toronto
+    // month (#141).
     const usernames = new Map(members.map(({ uid, username }) => [uid, username]));
+    const spentCents = householdSpendingCents(expenses, month);
+    const byCategory = spendingByCategory(expenses, month);
+    const byMember = spendingByMember(expenses, month, usernames);
 
-    for (const expense of monthlyExpenses) {
-      const category = expense.category || "Other";
-      categoryTotals.set(
-        category,
-        (categoryTotals.get(category) || 0) + expense.amountCents
-      );
-
-      // Add each member's saved share to their monthly and category totals (#141)
-      for (const share of expense.shares) {
-        if (share.amountCents === 0) continue;
-
-        const uid = shareUserId(share);
-        const member = memberTotals.get(uid) || {
-          totalCents: 0,
-          categories: new Map(),
-        };
-
-        member.totalCents += share.amountCents;
-        member.categories.set(
-          category,
-          (member.categories.get(category) || 0) + share.amountCents
-        );
-        memberTotals.set(uid, member);
-      }
-    }
-
-    const toCategoryRows = (totals) =>
-      [...totals]
-        .map(([category, totalCents]) => ({ category, totalCents }))
-        .sort((a, b) => a.category.localeCompare(b.category));
-
-    const byCategory = toCategoryRows(categoryTotals);
-    const byMember = [...memberTotals]
-      .map(([uid, member]) => ({
-        uid,
-        username: usernames.get(uid) || uid,
-        totalCents: member.totalCents,
-        categories: toCategoryRows(member.categories),
-      }))
-      .sort((a, b) => a.uid.localeCompare(b.uid));
-
-    const mine = runningBalances(req.household.memberIds, expenses)
+    // Recorded payments count in the balance too (#205)
+    const settlements = await loadSettlements(req.household.id);
+    const mine = runningBalances(req.household.memberIds, expenses, settlements)
       .find((row) => row.userId === req.user.uid);
 
     return res.json({
@@ -328,7 +285,7 @@ function equalShares(amountCents, memberIds, payerId, householdMemberIds) {
   }));
 }
 
-function expenseFromBody(body, household) {
+function expenseFromBody(body, household, createdBy) {
   const description = typeof body?.description === "string" ? body.description.trim() : "";
   const category = typeof body?.category === "string" ? body.category.trim() : "";
   const date = typeof body?.date === "string" ? body.date.trim() : "";
@@ -364,6 +321,7 @@ function expenseFromBody(body, household) {
 
   return {
     householdId: household.id,
+    createdBy,
     amountCents,
     description,
     date,
@@ -415,7 +373,7 @@ async function getExpenses(req, res, next) {
 // Custom splits keep the shares HM8 already calculated.
 async function createExpense(req, res, next) {
   try {
-    const expense = expenseFromBody(req.body, req.household);
+    const expense = expenseFromBody(req.body, req.household, req.user.uid);
     const ref = db().collection("expenses").doc();
     await ref.set(expense);
     return res.status(201).json({ id: ref.id, ...expense });
@@ -467,7 +425,8 @@ async function getDebts(req, res, next) {
 }
 
 // Every balance screen reads this. The list is the full household, not the
-// recent-expenses page, so an older share still counts.
+// recent-expenses page, so an older share still counts. Recorded payments count
+// too (#205).
 async function getBalances(req, res, next) {
   try {
     const snap = await db()
@@ -475,7 +434,8 @@ async function getBalances(req, res, next) {
       .where("householdId", "==", req.household.id)
       .get();
     const expenses = snap.docs.map((doc) => doc.data());
-    return res.json(runningBalances(req.household.memberIds, expenses));
+    const settlements = await loadSettlements(req.household.id);
+    return res.json(runningBalances(req.household.memberIds, expenses, settlements));
   } catch (err) {
     return next(err);
   }
@@ -507,6 +467,274 @@ async function getOwedToMe(req, res, next) {
   }
 }
 
+// Today's date in Toronto time as "YYYY-MM-DD". The server runs on UTC, so without
+// the time zone a payment made in the evening would be saved with tomorrow's date.
+function torontoToday(now = new Date(Date.now())) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type) => parts.find((p) => p.type === type).value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+// Read the whole household once so Settle Up and What Do I Owe use the same
+// personal debts and payment history. Both routes take the member from the token.
+async function loadMemberActivity(householdId, me) {
+  const [expenseSnap, settlements] = await Promise.all([
+    db().collection("expenses").where("householdId", "==", householdId).get(),
+    loadSettlements(householdId),
+  ]);
+  const expenses = expenseSnap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+  const debts = debtsBetweenMembers(expenses, settlements);
+  const myDebts = debts.filter((debt) => debt.fromUserId === me || debt.toUserId === me);
+  const myPayments = settlements
+    .filter((payment) => payment.payerId === me || payment.receiverId === me)
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+
+  const usernames = new Map();
+  const ids = new Set([
+    ...myDebts.flatMap((debt) => [debt.fromUserId, debt.toUserId]),
+    ...myPayments.flatMap((payment) => [payment.payerId, payment.receiverId]),
+  ]);
+  await Promise.all([...ids].map(async (uid) => {
+    const userSnap = await db().collection("users").doc(uid).get();
+    usernames.set(uid, userSnap.data()?.username || uid);
+  }));
+
+  const owedToMe = myDebts
+    .filter((debt) => debt.toUserId === me)
+    .map((debt) => ({ userId: debt.fromUserId, username: usernames.get(debt.fromUserId), amountCents: debt.amountCents }));
+  const iOwe = myDebts
+    .filter((debt) => debt.fromUserId === me)
+    .map((debt) => ({ userId: debt.toUserId, username: usernames.get(debt.toUserId), amountCents: debt.amountCents }));
+
+  const payments = myPayments.map(payment => ({
+    payerId: payment.payerId,
+    payerUsername: usernames.get(payment.payerId),
+    receiverId: payment.receiverId,
+    receiverUsername: usernames.get(payment.receiverId),
+    amountCents: payment.amountCents,
+    date: payment.date,
+  }));
+  return { expenses, settlements, owedToMe, iOwe, payments };
+}
+
+async function getAmountsOwed(req, res, next) {
+  try {
+    const { owedToMe, iOwe, payments } = await loadMemberActivity(req.household.id, req.user.uid);
+    return res.json({
+      owedToMe,
+      totalOwedToMeCents: owedToMe.reduce((sum, row) => sum + row.amountCents, 0),
+      iOwe,
+      totalIOweCents: iOwe.reduce((sum, row) => sum + row.amountCents, 0),
+      payments,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function getBalanceSummary(req, res, next) {
+  try {
+    const me = req.user.uid;
+    const { expenses, settlements, owedToMe, iOwe, payments } = await loadMemberActivity(req.household.id, me);
+    const balance = runningBalances(req.household.memberIds, expenses, settlements)
+      .find(row => row.userId === me);
+    const myExpenses = [];
+    let expensesPaidCents = 0;
+    let mySharesCents = 0;
+
+    for (const expense of expenses) {
+      const shares = expense.shares.filter(share => shareUserId(share) === me);
+      const paidByMe = expense.payerId === me;
+      if (!paidByMe && shares.length === 0) continue;
+
+      const myShareCents = shares.reduce((sum, share) => sum + share.amountCents, 0);
+      if (paidByMe) expensesPaidCents += expense.amountCents;
+      mySharesCents += myShareCents;
+      myExpenses.push({
+        id: expense.id, date: expense.date, description: expense.description,
+        amountCents: expense.amountCents, payerId: expense.payerId, paidByMe, myShareCents,
+      });
+    }
+    myExpenses.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || a.id.localeCompare(b.id));
+
+    const directDebts = [
+      ...iOwe.map(row => ({ ...row, direction: "iOwe" })),
+      ...owedToMe.map(row => ({ ...row, direction: "owedToMe" })),
+    ];
+    const breakdown = {
+      expensesPaidCents,
+      mySharesCents,
+      paymentsMadeCents: payments.filter(p => p.payerId === me).reduce((sum, p) => sum + p.amountCents, 0),
+      paymentsReceivedCents: payments.filter(p => p.receiverId === me).reduce((sum, p) => sum + p.amountCents, 0),
+    };
+    return res.json({ netBalanceCents: balance.balanceCents, directDebts, expenses: myExpenses, payments, breakdown });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// "YYYY-MM", and a real calendar month. 2026-13 is not a month.
+const BUDGET_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+function budgetFromBody(body, householdId) {
+  const category = typeof body?.category === "string" ? body.category.trim() : "";
+  const month = typeof body?.month === "string" ? body.month.trim() : "";
+  const limitCents = body?.limitCents;
+
+  if (!category) {
+    throw httpError(400, "Category is required");
+  }
+  if (!CATEGORIES.includes(category)) {
+    throw httpError(400, "Category is not one of the approved categories");
+  }
+  if (!BUDGET_MONTH.test(month)) {
+    throw httpError(400, "Month must be YYYY-MM");
+  }
+  if (!Number.isSafeInteger(limitCents) || limitCents < 0) {
+    throw httpError(400, "Limit must be a whole number of cents, zero or greater");
+  }
+
+  return { householdId, category, month, limitCents };
+}
+
+// One budget per household, category, and month (docs/data-model.md section 7).
+// A later save changes that document. It does not add a second one.
+async function budgetFor(householdId, category, month) {
+  const snap = await db().collection("budgets").where("householdId", "==", householdId).get();
+  return snap.docs.find((doc) => {
+    const data = doc.data() || {};
+    return data.category === category && data.month === month;
+  }) || null;
+}
+
+// Any member can set or change a budget, including a regular member (HM13, #63).
+// The Household Admin is not required. The household comes from the route.
+async function saveBudget(req, res, next) {
+  try {
+    const budget = budgetFromBody(req.body, req.household.id);
+    const existing = await budgetFor(req.household.id, budget.category, budget.month);
+    if (existing) {
+      await db().collection("budgets").doc(existing.id).update({ limitCents: budget.limitCents });
+      return res.json({ id: existing.id, ...budget });
+    }
+
+    const ref = db().collection("budgets").doc();
+    await ref.set(budget);
+    return res.status(201).json({ id: ref.id, ...budget });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// Budgets saved for this household. ?month=YYYY-MM keeps one month.
+async function getBudgets(req, res, next) {
+  try {
+    const month = typeof req.query.month === "string" ? req.query.month.trim() : "";
+    if (month && !BUDGET_MONTH.test(month)) {
+      throw httpError(400, "Month must be YYYY-MM");
+    }
+
+    const snap = await db()
+      .collection("budgets")
+      .where("householdId", "==", req.household.id)
+      .get();
+    const budgets = snap.docs
+      .map((doc) => ({ id: doc.id, ...doc.data() }))
+      .filter((budget) => !month || budget.month === month)
+      .sort((a, b) => String(a.month).localeCompare(String(b.month))
+        || String(a.category).localeCompare(String(b.category)));
+    return res.json(budgets);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// Every payment recorded for this household. Read from Firestore on each request
+// so a payment just saved by the settlement API shows up at once, including one
+// that covers only part of a debt. Newest date first. Usernames say who paid and
+// who received. Sorted here, not in the query, for the same reason as expenses:
+// filtering and sorting on different fields needs a composite index.
+async function getSettlements(req, res, next) {
+  try {
+    const snap = await db()
+      .collection("settlements")
+      .where("householdId", "==", req.household.id)
+      .get();
+    const settlements = snap.docs
+      .map((doc) => ({ id: doc.id, ...doc.data() }))
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+
+    const usernames = new Map();
+    const ids = new Set(settlements.flatMap((payment) => [payment.payerId, payment.receiverId]));
+    await Promise.all([...ids].map(async (uid) => {
+      const userSnap = await db().collection("users").doc(uid).get();
+      usernames.set(uid, userSnap.data()?.username || uid);
+    }));
+
+    return res.json(settlements.map((payment) => ({
+      id: payment.id,
+      householdId: payment.householdId,
+      date: payment.date,
+      payerId: payment.payerId,
+      payerUsername: usernames.get(payment.payerId),
+      receiverId: payment.receiverId,
+      receiverUsername: usernames.get(payment.receiverId),
+      amountCents: payment.amountCents,
+    })));
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// Saves a payment in the settlements collection (BH2, #84). The payer is the
+// signed-in user, taken from the token and never from the request. Only the basic
+// checks are here, plus two asked for in review: the receiver must be a member of the
+// household and cannot be the payer. The other payment rules are #207 and the
+// one-transaction save is #208.
+async function createSettlement(req, res, next) {
+  try {
+    const receiverId = typeof req.body?.receiverId === "string" ? req.body.receiverId.trim() : "";
+    const amountCents = req.body?.amountCents;
+    const date = req.body?.date === undefined
+      ? torontoToday()
+      : (typeof req.body.date === "string" ? req.body.date.trim() : "");
+
+    if (!receiverId) {
+      throw httpError(400, "Receiver is required");
+    }
+    if (receiverId === req.user.uid) {
+      throw httpError(400, "You cannot pay yourself");
+    }
+    if (!req.household.memberIds.includes(receiverId)) {
+      throw httpError(400, "The receiver must be a member of this household");
+    }
+    if (!Number.isSafeInteger(amountCents) || amountCents < 1) {
+      throw httpError(400, "Amount must be a whole number of cents greater than zero");
+    }
+    if (!isCalendarDate(date)) {
+      throw httpError(400, "Date must be YYYY-MM-DD");
+    }
+
+    const settlement = {
+      householdId: req.household.id,
+      date,
+      payerId: req.user.uid,
+      receiverId,
+      amountCents,
+    };
+    const ref = db().collection("settlements").doc();
+    await ref.set(settlement);
+    return res.status(201).json({ id: ref.id, ...settlement });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 router.post("/", createHousehold);
 router.post("/join", joinHousehold);
 router.get("/current", loadCurrentHousehold, requireHouseholdMember, getCurrentHousehold);
@@ -517,5 +745,11 @@ router.post("/:householdId/expenses", requireHouseholdMember, createExpense);
 router.get("/:householdId/debts", requireHouseholdMember, getDebts);
 router.get("/:householdId/balances", requireHouseholdMember, getBalances);
 router.get("/:householdId/owed-to-me", requireHouseholdMember, getOwedToMe);
+router.get("/:householdId/amounts-owed", requireHouseholdMember, getAmountsOwed);
+router.get("/:householdId/balance-summary", requireHouseholdMember, getBalanceSummary);
+router.post("/:householdId/settlements", requireHouseholdMember, createSettlement);
+router.get("/:householdId/settlements", requireHouseholdMember, getSettlements);
+router.get("/:householdId/budgets", requireHouseholdMember, getBudgets);
+router.post("/:householdId/budgets", requireHouseholdMember, saveBudget);
 
 module.exports = router;

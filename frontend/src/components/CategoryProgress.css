@@ -1,0 +1,49 @@
+.progress-card {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.progress-card.warning {
+  border-color: #fbbf24;
+}
+
+.progress-card.over {
+  border-color: #f87171;
+}
+
+.progress-track {
+  height: 14px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 7px;
+  overflow: hidden;
+  margin: 8px 0;
+}
+
+.progress-fill {
+  height: 100%;
+  transition: width 0.3s;
+}
+
+.progress-fill.ok {
+  background: #4ade80;
+}
+
+.progress-fill.warning {
+  background: #fbbf24;
+}
+
+.progress-fill.over {
+  background: #f87171;
+}
+
+.warn-text {
+  color: #fbbf24;
+  font-weight: 600;
+}
+
+.over-text {
+  color: #f87171;
+  font-weight: 700;
+}
