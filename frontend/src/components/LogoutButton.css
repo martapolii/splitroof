@@ -6,6 +6,7 @@
   color: inherit;
   cursor: pointer;
   font: inherit;
+  min-width: 75px;
 }
 
 .logout-btn:hover {
