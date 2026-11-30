@@ -610,6 +610,7 @@ describe("POST /api/households/:householdId/expenses", () => {
     const stored = db.docs[`expenses/${res.body.id}`];
     expect(stored).toEqual({
       householdId: "houseA",
+      createdBy: "alex",
       amountCents: 1000,
       description: "Groceries",
       date: "2026-11-13",
@@ -618,6 +619,29 @@ describe("POST /api/households/:householdId/expenses", () => {
       split: "equal",
       shares: res.body.shares,
     });
+  });
+
+  it("records the signed-in member as creator when someone else paid", async () => {
+    const path = "/api/households/houseA/expenses";
+    db.docs["expenses/legacy"] = {
+      householdId: "houseA", payerId: "sam", date: "2026-11-01",
+      amountCents: 200, shares: [{ userId: "sam", amountCents: 200 }],
+    };
+    const created = await request(app).post(path)
+      .set("Authorization", "Bearer alex-token")
+      .send({
+        payerId: "sam", createdBy: "pat", category: "Groceries", description: "Lunch",
+        date: "2026-11-29", amountCents: 1200, split: "equal", memberIds: ["alex", "sam"],
+      });
+
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ payerId: "sam", createdBy: "alex" });
+    expect(db.docs[`expenses/${created.body.id}`]).toMatchObject({ payerId: "sam", createdBy: "alex" });
+    const list = await request(app).get(path).set("Authorization", "Bearer sam-token");
+    expect(list.status).toBe(200);
+    expect(list.body.find(row => row.id === created.body.id).createdBy).toBe("alex");
+    expect(list.body.find(row => row.id === "legacy")).not.toHaveProperty("createdBy");
+    expect(db.docs["expenses/legacy"]).not.toHaveProperty("createdBy");
   });
 
   it("gives the first selected member the extra cent when the payer is not in the split", async () => {
