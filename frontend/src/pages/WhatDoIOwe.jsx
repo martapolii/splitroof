@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import AOS from "aos";
 import "aos/dist/aos.css";
 import { apiFetch, HouseholdAPI } from "../api.js";
@@ -12,8 +13,16 @@ const USE_SAMPLE_DATA = true;
 // TODO: replace with the real route from #216
 const OWE_PATH = (householdId) => `/api/households/${householdId}/balance-summary`;
 
+// TODO: confirm route path with Marta (#221)
+const SUGGESTED_PAYMENTS_PATH = "/suggested-payments";
+
 const SAMPLE_DATA = {
   netBalanceCents: -4500,
+  // Parts add up to netBalanceCents: 6000 - 11500 + 2000 - 1000 = -4500 (-$45.00) (#215)
+  paidCents: 6000,
+  shareCents: 11500,
+  paymentsMadeCents: 2000,
+  paymentsReceivedCents: 1000,
   directDebts: [
     { userId: "u2", username: "Sean", direction: "iOwe", amountCents: 3000 },
     { userId: "u3", username: "Brianna", direction: "iOwe", amountCents: 1500 },
@@ -23,6 +32,12 @@ const SAMPLE_DATA = {
 function netText(cents) {
   if (cents < 0) return `You owe ${formatCents(-cents)}`;
   if (cents > 0) return `You are owed ${formatCents(cents)}`;
+  return formatCents(0);
+}
+
+function signedPartText(cents) {
+  if (cents > 0) return `+${formatCents(cents)}`;
+  if (cents < 0) return `-${formatCents(-cents)}`;
   return formatCents(0);
 }
 
@@ -104,6 +119,19 @@ export default function WhatDoIOwe() {
   const settled = data.netBalanceCents === 0 && debts.length === 0;
   const tone = data.netBalanceCents < 0 ? "owe" : data.netBalanceCents > 0 ? "owed" : "";
 
+  const paidCents = data.paidCents ?? 0;
+  const shareCents = data.shareCents ?? 0;
+  const paymentsMadeCents = data.paymentsMadeCents ?? 0;
+  const paymentsReceivedCents = data.paymentsReceivedCents ?? 0;
+  const breakdownTotalCents = paidCents - shareCents + paymentsMadeCents - paymentsReceivedCents;
+
+  const breakdownRows = [
+    { key: "paid", label: "What I paid", effectCents: paidCents },
+    { key: "shares", label: "My shares", effectCents: -shareCents },
+    { key: "made", label: "Payments I made", effectCents: paymentsMadeCents },
+    { key: "received", label: "Payments I received", effectCents: -paymentsReceivedCents },
+  ];
+
   return (
     <Shell>
       <h1>What Do I Owe</h1>
@@ -117,6 +145,22 @@ export default function WhatDoIOwe() {
       <section className="owe-card" aria-label="Net balance">
         <p className="owe-label">Net balance</p>
         <p className={`owe-amount ${tone}`}>{netText(data.netBalanceCents)}</p>
+      </section>
+
+      <section className="owe-card" aria-label="How the balance was worked out">
+        <p className="owe-label">How the balance was worked out</p>
+        <ul className="owe-debts">
+          {breakdownRows.map((row) => (
+            <li key={row.key} className="owe-debt-row">
+              <span>{row.label}</span>
+              <strong>{signedPartText(row.effectCents)}</strong>
+            </li>
+          ))}
+          <li className="owe-debt-row owe-breakdown-total">
+            <span>Net balance total</span>
+            <strong>{netText(breakdownTotalCents)}</strong>
+          </li>
+        </ul>
       </section>
 
       <section className="owe-card" aria-label="Direct debts">
@@ -133,6 +177,11 @@ export default function WhatDoIOwe() {
             ))}
           </ul>
         )}
+        <div className="owe-actions">
+          <Link className="frontend-button" to={SUGGESTED_PAYMENTS_PATH}>
+            Suggested Payments
+          </Link>
+        </div>
       </section>
     </Shell>
   );
