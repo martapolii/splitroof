@@ -4,7 +4,16 @@ import 'aos/dist/aos.css';
 import { HouseholdAPI } from '../api.js';
 import './Dashboard.css';
 import Hero from '../components/Hero.jsx';
+import DashboardBudgetStatus from '../components/DashboardBudgetStatus.jsx'; // #227
 import { Link } from 'react-router-dom';
+
+// TEMP sample budgets until #226 adds budgetStatus to /households/current (#227)
+const SAMPLE_BUDGET_STATUS = [
+  { category: 'Groceries', limitCents: 20000, spentCents: 12000 },
+  { category: 'Utilities', limitCents: 20000, spentCents: 18000 },
+  { category: 'Entertainment', limitCents: 20000, spentCents: 20000 },
+  { category: 'Other', limitCents: 0, spentCents: 2500 },
+];
 
 const roundMoney = (value) => Math.round((Number(value) || 0) * 100) / 100;
 
@@ -105,6 +114,7 @@ const toChartData = (data = {}) => {
     spent: dollars(data.spentCents),
     balance: dollars(data.balanceCents),
     currentUser: memberName(members, data.user?.uid) || data.user?.username || '',
+    budgetStatus: Array.isArray(data.budgetStatus) ? data.budgetStatus : SAMPLE_BUDGET_STATUS, // #227
   };
 };
 
@@ -256,6 +266,7 @@ const HouseholdDashboard = ({
   balance = 0,
   hasHousehold = false,
   currentUser = '',
+  budgetStatus = [], // #227
 }) => {
   const [openMember, setOpenMember] = useState('');
   const [view, setView] = useState('member');
@@ -528,6 +539,8 @@ const HouseholdDashboard = ({
               </div>
             </div>
           </section>
+
+          <DashboardBudgetStatus budgets={budgetStatus} /> {/* #227 */}
         </div>
       </div>
     </div>
@@ -603,6 +616,7 @@ export default function Dashboard() {
       balance={chart.balance}
       hasHousehold={chart.hasHousehold}
       currentUser={chart.currentUser}
+      budgetStatus={chart.budgetStatus} // #227
     />
   );
 }
