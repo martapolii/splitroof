@@ -23,10 +23,15 @@ const ThemeToggle = ({ theme, onChange }) => (
 const links = [
   { to: "/dashboard", label: "Dashboard" },
   { to: "/expenses/new", label: "Add Expense" },
-  { to: "/balances", label: "Balances" },
-  { to: "/owed", label: "Who Owes Me" },
-  { to: "/what-i-owe", label: "What Do I Owe" },
-  { to: "/settle", label: "Settle Up" },
+  {
+    to: "/balances",
+    label: "Balances",
+    children: [
+      { to: "/owed", label: "Who Owes Me" },
+      { to: "/what-i-owe", label: "What Do I Owe" },
+      { to: "/settle", label: "Settle Up" },
+    ],
+  },
   { to: "/household", label: "Household" },
   { to: "/budget-progress", label: "Budget Progress" },
 ];
@@ -63,9 +68,30 @@ export default function Header() {
           </NavLink>
 
           {links.map((link) => (
-            <NavLink key={link.to} to={link.to} className="desktop-only">
-              {link.label}
-            </NavLink>
+            link.children ? (
+              <div key={link.to} className="nav-dropdown desktop-only">
+                <NavLink
+                  to={link.to}
+                  aria-haspopup="true"
+                  className={({ isActive }) => (
+                    isActive || link.children.some((child) => pathname === child.to) ? "active" : undefined
+                  )}
+                >
+                  {link.label}
+                </NavLink>
+                <ul className="nav-dropdown-menu">
+                  {link.children.map((child) => (
+                    <li key={child.to}>
+                      <NavLink to={child.to}>{child.label}</NavLink>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <NavLink key={link.to} to={link.to} className="desktop-only">
+                {link.label}
+              </NavLink>
+            )
           ))}
 
           <LogoutButton className="desktop-only" />
@@ -86,11 +112,16 @@ export default function Header() {
 
       <div className={`site-responsive-menu${menuOpen ? " menu-active" : ""}`}>
         <nav className="nav-links">
-          {links.map((link) => (
+          {links.flatMap((link) => [
             <div className="link-wrap" key={link.to}>
               <NavLink to={link.to}>{link.label}</NavLink>
-            </div>
-          ))}
+            </div>,
+            ...(link.children || []).map((child) => (
+              <div className="link-wrap" key={child.to}>
+                <NavLink to={child.to}>{child.label}</NavLink>
+              </div>
+            )),
+          ])}
           <div className="link-wrap">
             <LogoutButton />
           </div>
