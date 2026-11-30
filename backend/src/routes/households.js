@@ -285,7 +285,7 @@ function equalShares(amountCents, memberIds, payerId, householdMemberIds) {
   }));
 }
 
-function expenseFromBody(body, household) {
+function expenseFromBody(body, household, createdBy) {
   const description = typeof body?.description === "string" ? body.description.trim() : "";
   const category = typeof body?.category === "string" ? body.category.trim() : "";
   const date = typeof body?.date === "string" ? body.date.trim() : "";
@@ -321,6 +321,7 @@ function expenseFromBody(body, household) {
 
   return {
     householdId: household.id,
+    createdBy,
     amountCents,
     description,
     date,
@@ -372,7 +373,7 @@ async function getExpenses(req, res, next) {
 // Custom splits keep the shares HM8 already calculated.
 async function createExpense(req, res, next) {
   try {
-    const expense = expenseFromBody(req.body, req.household);
+    const expense = expenseFromBody(req.body, req.household, req.user.uid);
     const ref = db().collection("expenses").doc();
     await ref.set(expense);
     return res.status(201).json({ id: ref.id, ...expense });

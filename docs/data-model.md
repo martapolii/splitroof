@@ -198,6 +198,7 @@ Use these exact category names. They must match `frontend/src/categories.js`.
   "description": "Groceries",
   "date": "2026-11-13",
   "payerId": "uid_alex",
+  "createdBy": "uid_sam",
   "category": "Groceries",
   "split": "equal",
   "shares": [
@@ -216,6 +217,7 @@ Use these exact category names. They must match `frontend/src/categories.js`.
 | `description` | string | Short description of the purchase |
 | `date` | string | Purchase date (`YYYY-MM-DD`) |
 | `payerId` | string | UID of the person who paid |
+| `createdBy` | string | UID of the signed-in member who recorded the expense. Present on new records and may be absent on older ones. |
 | `category` | string | One of the six approved categories |
 | `split` | string | `equal` or `custom` |
 | `shares` | array | Individual member shares |
