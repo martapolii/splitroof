@@ -654,6 +654,43 @@ async function getBudgets(req, res, next) {
   }
 }
 
+// Every payment recorded for this household. Read from Firestore on each request
+// so a payment just saved by the settlement API shows up at once, including one
+// that covers only part of a debt. Newest date first. Usernames say who paid and
+// who received. Sorted here, not in the query, for the same reason as expenses:
+// filtering and sorting on different fields needs a composite index.
+async function getSettlements(req, res, next) {
+  try {
+    const snap = await db()
+      .collection("settlements")
+      .where("householdId", "==", req.household.id)
+      .get();
+    const settlements = snap.docs
+      .map((doc) => ({ id: doc.id, ...doc.data() }))
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+
+    const usernames = new Map();
+    const ids = new Set(settlements.flatMap((payment) => [payment.payerId, payment.receiverId]));
+    await Promise.all([...ids].map(async (uid) => {
+      const userSnap = await db().collection("users").doc(uid).get();
+      usernames.set(uid, userSnap.data()?.username || uid);
+    }));
+
+    return res.json(settlements.map((payment) => ({
+      id: payment.id,
+      householdId: payment.householdId,
+      date: payment.date,
+      payerId: payment.payerId,
+      payerUsername: usernames.get(payment.payerId),
+      receiverId: payment.receiverId,
+      receiverUsername: usernames.get(payment.receiverId),
+      amountCents: payment.amountCents,
+    })));
+  } catch (err) {
+    return next(err);
+  }
+}
+
 // Saves a payment in the settlements collection (BH2, #84). The payer is the
 // signed-in user, taken from the token and never from the request. Only the basic
 // checks are here, plus two asked for in review: the receiver must be a member of the
@@ -711,6 +748,7 @@ router.get("/:householdId/owed-to-me", requireHouseholdMember, getOwedToMe);
 router.get("/:householdId/amounts-owed", requireHouseholdMember, getAmountsOwed);
 router.get("/:householdId/balance-summary", requireHouseholdMember, getBalanceSummary);
 router.post("/:householdId/settlements", requireHouseholdMember, createSettlement);
+router.get("/:householdId/settlements", requireHouseholdMember, getSettlements);
 router.get("/:householdId/budgets", requireHouseholdMember, getBudgets);
 router.post("/:householdId/budgets", requireHouseholdMember, saveBudget);
 
