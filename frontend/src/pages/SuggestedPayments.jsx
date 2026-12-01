@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import AOS from 'aos';
 import 'aos/dist/aos.css';
+import Hero from "../components/Hero.jsx";
 
 // main business logic for the page
 export default function SuggestedPayments() {
@@ -16,8 +17,14 @@ export default function SuggestedPayments() {
             <div className="App-body">
                 <div className="dotted-bg" aria-hidden="true" />
                 <div className='container' data-aos="zoom-in-up">
-
-
+                    <Hero
+                        phrases={["Househould dues", "Outstanding balances", "Who owes who"]}
+                        eyebrow="Suggested Payments"
+                        fixedLine="Suggested Payments"
+                        label="Suggested Payments"
+                        subtext={`Suggested payments.`}
+                        sectionLabel="Suggested Payments"
+                    />
                 </div>
 
                 <div className="container container-2" data-asos="zoom-in-up">
