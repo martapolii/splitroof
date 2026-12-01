@@ -7,6 +7,7 @@ const { splitEqualExpense, percentageSharesInCents } = require("../services/spli
 const { runningBalances } = require("../services/balanceService");
 const { sharesOwedToUser } = require("../services/owedService");
 const { householdSpendingCents, spendingByCategory, spendingByMember } = require("../services/spendingService");
+const { budgetStatus } = require("../services/budgetService");
 
 const router = express.Router();
 // Every household route requires a signed-in user. Putting this here means any
@@ -631,6 +632,29 @@ async function saveBudget(req, res, next) {
   }
 }
 
+// Spent, limit, and what is left for each category in the current Toronto month
+// (HM14, #90). The limit is the effective one, so a new month keeps last month's
+// limit and starts at $0 spent. Expenses from another month are not counted.
+async function getBudgetProgress(req, res, next) {
+  try {
+    const [expenseSnap, budgetSnap] = await Promise.all([
+      db().collection("expenses").where("householdId", "==", req.household.id).get(),
+      db().collection("budgets").where("householdId", "==", req.household.id).get(),
+    ]);
+    const month = torontoMonth();
+    return res.json({
+      month,
+      categories: budgetStatus(
+        expenseSnap.docs.map((doc) => doc.data()),
+        budgetSnap.docs.map((doc) => doc.data()),
+        month
+      ),
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 // Budgets saved for this household. ?month=YYYY-MM keeps one month.
 async function getBudgets(req, res, next) {
   try {
@@ -751,5 +775,6 @@ router.post("/:householdId/settlements", requireHouseholdMember, createSettlemen
 router.get("/:householdId/settlements", requireHouseholdMember, getSettlements);
 router.get("/:householdId/budgets", requireHouseholdMember, getBudgets);
 router.post("/:householdId/budgets", requireHouseholdMember, saveBudget);
+router.get("/:householdId/budget-progress", requireHouseholdMember, getBudgetProgress);
 
 module.exports = router;

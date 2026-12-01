@@ -314,7 +314,7 @@ Each object inside `shares` contains:
 - `limitCents` must be `0` or greater.
 - `30000` represents $300.00.
 - Only one budget is allowed per household, category, and month.
-- The API must reject duplicate budgets for the same combination.
+- The API updates the existing budget for the same household, category, and month.
 
 ---
 
