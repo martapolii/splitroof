@@ -166,3 +166,101 @@ describe("POST and GET /budgets (HM13, #63)", () => {
     expect(budgetKeys()).toEqual([]);
   });
 });
+
+const PROGRESS = "/api/households/houseA/budget-progress";
+
+function progressAs(token) {
+  return request(app).get(PROGRESS).set("Authorization", `Bearer ${token}`);
+}
+
+function groceriesRow(body) {
+  return body.categories.find((row) => row.category === "Groceries");
+}
+
+// HM14 (#64): spent, limit, and what is left for each category this month.
+describe("GET /budget-progress (HM14, #64)", () => {
+  beforeEach(() => {
+    seed();
+    authenticate();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  // HM14 test 1 in #64: $200 Groceries budget and $120 spent is $80 left.
+  it("shows $120 spent of a $200 Groceries budget, with $80 left", async () => {
+    // Nov 20 2026, 10 AM in Toronto
+    jest.spyOn(Date, "now").mockReturnValue(new Date("2026-11-20T15:00:00Z").getTime());
+    db.docs["budgets/groceries-nov"] = {
+      householdId: "houseA",
+      category: "Groceries",
+      month: "2026-11",
+      limitCents: 20000,
+    };
+    db.docs["expenses/this-month"] = {
+      householdId: "houseA",
+      amountCents: 12000,
+      date: "2026-11-15",
+      category: "Groceries",
+      payerId: "sam",
+    };
+    // Last month's groceries are not this month's spent amount.
+    db.docs["expenses/last-month"] = {
+      householdId: "houseA",
+      amountCents: 5000,
+      date: "2026-10-31",
+      category: "Groceries",
+      payerId: "sam",
+    };
+
+    const res = await progressAs("sam-token");
+
+    expect(res.status).toBe(200);
+    expect(res.body.month).toBe("2026-11");
+    expect(res.body.categories.map((row) => row.category)).toEqual([
+      "Rent",
+      "Utilities",
+      "Groceries",
+      "Household",
+      "Entertainment",
+      "Other",
+    ]);
+    expect(groceriesRow(res.body)).toEqual({
+      category: "Groceries",
+      spentCents: 12000,
+      limitCents: 20000,
+      leftCents: 8000,
+    });
+  });
+
+  // HM14 test 3 in #64: a new month starts at $0 spent and keeps last month's limit.
+  it("shows $0 spent in a new month and keeps last month's limit", async () => {
+    // Dec 15 2026, noon in Toronto
+    jest.spyOn(Date, "now").mockReturnValue(new Date("2026-12-15T17:00:00Z").getTime());
+    db.docs["budgets/groceries-nov"] = {
+      householdId: "houseA",
+      category: "Groceries",
+      month: "2026-11",
+      limitCents: 20000,
+    };
+    db.docs["expenses/november"] = {
+      householdId: "houseA",
+      amountCents: 12000,
+      date: "2026-11-15",
+      category: "Groceries",
+      payerId: "alex",
+    };
+
+    const res = await progressAs("alex-token");
+
+    expect(res.status).toBe(200);
+    expect(res.body.month).toBe("2026-12");
+    expect(groceriesRow(res.body)).toEqual({
+      category: "Groceries",
+      spentCents: 0,
+      limitCents: 20000,
+      leftCents: 20000,
+    });
+  });
+});
