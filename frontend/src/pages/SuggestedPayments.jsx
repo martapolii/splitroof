@@ -11,6 +11,29 @@ export default function SuggestedPayments() {
         AOS.init();
     }, []);
 
+    // check status of page to determine what to show to the user if page conditions not met (loading, error, no household)
+    const [status, setStatus] = useState("loading");
+    const [message, setMessage] = useState("");
+
+    if (status === "loading") {
+        return <p className="household-note">Loading suggested payments…</p>;
+    }
+
+    if (status === "error") {
+        return <p className="info-box error">{message}</p>;
+    }
+
+    if (status === "no-household") {
+        return (
+            <section className="container" aria-labelledby="owed-setup-heading">
+                <h1 id="owed-setup-heading">Set up your household</h1>
+                <p>Create a household or join an existing one using an invite code.</p>
+                <Link className="frontend-button" to="/household">
+                    Create or Join a Household
+                </Link>
+            </section>
+        );
+    }
 
     return (
         <div className="App">
