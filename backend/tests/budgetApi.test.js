@@ -139,7 +139,8 @@ describe("POST and GET /budgets (HM13, #63)", () => {
     expect(listed.body).toContainEqual(saved.body);
   });
 
-  it("changes the Groceries limit in place so the month still has one budget", async () => {
+  // HM13 test 2 in #63: changing Groceries from $200 to $250 saves the new limit.
+  it("leaves one $250 Groceries budget after saving $200 and then $250", async () => {
     const created = await postAs("sam-token", GROCERIES_200);
     const changed = await postAs("sam-token", { ...GROCERIES_200, limitCents: 25000 });
 
