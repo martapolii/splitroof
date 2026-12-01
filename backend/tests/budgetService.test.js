@@ -1,4 +1,4 @@
-const { effectiveLimitCents } = require("../src/services/budgetService");
+const { effectiveLimitCents, budgetStatus } = require("../src/services/budgetService");
 
 // $200 is 20000 cents. Saving writes only that month, so a new month keeps
 // the last saved limit until someone saves a different one.
@@ -55,5 +55,37 @@ describe("effectiveLimitCents", () => {
   it("rejects budgets that are not a list", () => {
     expect(() => effectiveLimitCents(null, "Groceries", "2026-11"))
       .toThrow(expect.objectContaining({ status: 400 }));
+  });
+});
+
+describe("budgetStatus", () => {
+  const budgets = [novemberLimit];
+  const expenses = [
+    { category: "Groceries", date: "2026-11-15", amountCents: 12000 },
+    { category: "Groceries", date: "2026-10-31", amountCents: 5000 },
+  ];
+
+  it("gives $120 spent and $80 left of the $200 Groceries limit", () => {
+    const groceries = budgetStatus(expenses, budgets, "2026-11")
+      .find((row) => row.category === "Groceries");
+
+    expect(groceries).toEqual({
+      category: "Groceries",
+      spentCents: 12000,
+      limitCents: 20000,
+      leftCents: 8000,
+    });
+  });
+
+  it("keeps last month's limit and starts a new month at $0 spent", () => {
+    const groceries = budgetStatus(expenses, budgets, "2026-12")
+      .find((row) => row.category === "Groceries");
+
+    expect(groceries).toEqual({
+      category: "Groceries",
+      spentCents: 0,
+      limitCents: 20000,
+      leftCents: 20000,
+    });
   });
 });

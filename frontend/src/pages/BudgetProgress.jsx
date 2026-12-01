@@ -6,21 +6,7 @@ import { DEFAULT_CATEGORIES } from "../categories.js";
 import CategoryProgress from "../components/CategoryProgress";
 import "./BudgetProgress.css";
 
-// TEMP: sample data until the budget route is merged.
-// When the route exists and its shape is confirmed, set USE_SAMPLE_DATA to false.
-const USE_SAMPLE_DATA = true;
-
-// TODO: confirm the real route with the back end owner.
 const BUDGET_PATH = (householdId) => `/api/households/${householdId}/budget-progress`;
-
-const SAMPLE_DATA = {
-  month: "2026-11",
-  categories: [
-    { category: "Groceries", limitCents: 20000, spentCents: 12000 },
-    { category: "Utilities", limitCents: 20000, spentCents: 18000 },
-    { category: "Entertainment", limitCents: 20000, spentCents: 20000 },
-  ],
-};
 
 function PageShell({ children }) {
   return (
@@ -49,10 +35,6 @@ export default function BudgetProgress() {
 
     async function load() {
       try {
-        if (USE_SAMPLE_DATA) {
-          if (!cancelled) setData(SAMPLE_DATA);
-          return;
-        }
         const current = await HouseholdAPI.current();
         const householdId = current?.household?.id;
         if (!householdId) throw new Error("You are not in a household");
