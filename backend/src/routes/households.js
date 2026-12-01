@@ -192,6 +192,20 @@ async function getCurrentHousehold(req, res, next) {
     const byCategory = spendingByCategory(expenses, month);
     const byMember = spendingByMember(expenses, month, usernames);
 
+    // Each category's budget status for this month, from the same budget service as
+    // Budget Progress (HM14, #226), so both show the same numbers. The 90% and 100%
+    // warnings are worked out by the frontend from these numbers, the same way as on
+    // the Budget Progress page.
+    const budgetSnap = await db()
+      .collection("budgets")
+      .where("householdId", "==", req.household.id)
+      .get();
+    const categoryBudgets = budgetStatus(
+      expenses,
+      budgetSnap.docs.map((doc) => doc.data()),
+      month
+    );
+
     // Recorded payments count in the balance too (#205)
     const settlements = await loadSettlements(req.household.id);
     const mine = runningBalances(req.household.memberIds, expenses, settlements)
@@ -205,6 +219,7 @@ async function getCurrentHousehold(req, res, next) {
       spentCents,
       byCategory,
       byMember,
+      budgetStatus: categoryBudgets,
       balanceCents: mine ? mine.balanceCents : 0,
     });
   } catch (err) {

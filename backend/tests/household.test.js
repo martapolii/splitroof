@@ -954,6 +954,9 @@ describe("GET /api/households/current", () => {
       spentCents: 0,
       byCategory: [],
       byMember: [],
+      budgetStatus: ["Rent", "Utilities", "Groceries", "Household", "Entertainment", "Other"].map(
+        (category) => ({ category, spentCents: 0, limitCents: null, leftCents: null })
+      ),
       balanceCents: 0,
     });
   });
