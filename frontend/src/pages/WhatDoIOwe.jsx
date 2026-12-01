@@ -1,33 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import AOS from "aos";
 import "aos/dist/aos.css";
 import { apiFetch, HouseholdAPI } from "../api.js";
 import { formatCents } from "../utils/expenseSplit.js";
 import "./WhatDoIOwe.css";
 
-// TEMP: sample data in the shape proposed for the #216 route.
-// When #216 is merged and the shape is confirmed, set USE_SAMPLE_DATA to false.
-const USE_SAMPLE_DATA = true;
-
-// TODO: replace with the real route from #216
 const OWE_PATH = (householdId) => `/api/households/${householdId}/balance-summary`;
-
-// TODO: confirm route path with Marta (#221)
-const SUGGESTED_PAYMENTS_PATH = "/suggested-payments";
-
-const SAMPLE_DATA = {
-  netBalanceCents: -4500,
-  // Parts add up to netBalanceCents: 6000 - 11500 + 2000 - 1000 = -4500 (-$45.00) (#215)
-  paidCents: 6000,
-  shareCents: 11500,
-  paymentsMadeCents: 2000,
-  paymentsReceivedCents: 1000,
-  directDebts: [
-    { userId: "u2", username: "Sean", direction: "iOwe", amountCents: 3000 },
-    { userId: "u3", username: "Brianna", direction: "iOwe", amountCents: 1500 },
-  ],
-};
 
 function netText(cents) {
   if (cents < 0) return `You owe ${formatCents(-cents)}`;
@@ -74,10 +52,6 @@ export default function WhatDoIOwe() {
 
     async function load() {
       try {
-        if (USE_SAMPLE_DATA) {
-          if (!cancelled) setData(SAMPLE_DATA);
-          return;
-        }
         const current = await HouseholdAPI.current();
         const householdId = current?.household?.id;
         if (!householdId) throw new Error("You are not in a household");
@@ -119,10 +93,11 @@ export default function WhatDoIOwe() {
   const settled = data.netBalanceCents === 0 && debts.length === 0;
   const tone = data.netBalanceCents < 0 ? "owe" : data.netBalanceCents > 0 ? "owed" : "";
 
-  const paidCents = data.paidCents ?? 0;
-  const shareCents = data.shareCents ?? 0;
-  const paymentsMadeCents = data.paymentsMadeCents ?? 0;
-  const paymentsReceivedCents = data.paymentsReceivedCents ?? 0;
+  const breakdown = data.breakdown ?? {};
+  const paidCents = breakdown.expensesPaidCents ?? 0;
+  const shareCents = breakdown.mySharesCents ?? 0;
+  const paymentsMadeCents = breakdown.paymentsMadeCents ?? 0;
+  const paymentsReceivedCents = breakdown.paymentsReceivedCents ?? 0;
   const breakdownTotalCents = paidCents - shareCents + paymentsMadeCents - paymentsReceivedCents;
 
   const breakdownRows = [
@@ -177,11 +152,6 @@ export default function WhatDoIOwe() {
             ))}
           </ul>
         )}
-        <div className="owe-actions">
-          <Link className="frontend-button" to={SUGGESTED_PAYMENTS_PATH}>
-            Suggested Payments
-          </Link>
-        </div>
       </section>
     </Shell>
   );
