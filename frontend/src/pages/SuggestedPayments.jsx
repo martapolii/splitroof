@@ -123,11 +123,13 @@ export default function SuggestedPayments() {
                     />
                 </div>
 
-                <div className="container container-2" data-asos="zoom-in-up">
+                <div className="container container-2" data-aos="zoom-in-up">
                     <section className="owed-panel" aria-labelledby="household-payment-suggestions">
-
+                        {rows.length === 0 ? (
+                            <p className="household-note">No suggested payments.</p>
+                        ) : (
+                            <table className="owed-table">
                         {/* table that displays suggested payments: */}
-                        <table className="owed-table">
                             <thead>
                                 <tr>
                                     <th scope="col">Payer</th>
@@ -146,7 +148,7 @@ export default function SuggestedPayments() {
 
                                     return (
                                         <tr key={`${row.payerId}:${row.receiverId}`}>
-                                            <th scope="row">{row.payerUsername || row.payerId}</th>
+                                                <td scope="row">{row.payerUsername || row.payerId}</td>
                                             <td>{receiver}</td>
                                             <td>
                                                 {canPrefill ? (
@@ -161,6 +163,7 @@ export default function SuggestedPayments() {
                                 })}
                             </tbody>
                         </table>
+                        )}
                     </section>
                 </div>
             </div>
