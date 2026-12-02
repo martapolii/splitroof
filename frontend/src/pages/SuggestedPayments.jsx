@@ -49,41 +49,24 @@ export default function SuggestedPayments() {
                 }
 
                 // **TO-DO**:Confirm this URL and the payments wrapper with Mitchel for #219
-                /*  const result = await apiFetch(
+                  const result = await apiFetch(
                     `/api/households/${encodeURIComponent(householdId)}/suggested-payments`,
-                ); */
-                // test for when no payments available:
-                   //const result = { payments: [] };
+                ); 
+                if (ignore) return;
 
-                   // Temporary sample using someone the signed-in user already owes.
-                    const owed = await HouseholdAPI.amountsOwed(householdId);
-                    if (ignore) return;
+                if (!Array.isArray(result?.payments)) {
+                    throw new Error("Could not read the suggested payments list.");
+                }
 
-                    const debt = owed.iOwe.find((row) => row.amountCents > 0);
-                    if (!debt) {
-                    throw new Error("For this test, sign in as a member who owes someone.");
-                    }
-
-                    const mine = [
-                    {
-                        payerId: userId,
-                        payerUsername: current.user.username || "You",
-                        receiverId: debt.userId,
-                        receiverUsername: debt.username,
-                        amountCents: debt.amountCents,
-                    },
-                    ];
-                    const others = [];
-
-/*                 // separate payments into those owed by the current user and those owed by others, so we can display the current user's payments first
+                // separate payments into those owed by the current user and those owed by others, so we can display the current user's payments first
                 const mine = result.payments.filter((row) => row.payerId === userId);
                 const others = result.payments.filter((row) => row.payerId !== userId);
 
-                // Settle Up currently prefills only recipients it finds in iOwe - *flag this to Alex/Sean*
+                // Settle Up can prefill receipients listed in iOwe
                 const owed = mine.length > 0
                     ? await HouseholdAPI.amountsOwed(householdId).catch(() => null)
                     : null;
-                if (ignore) return; */
+                if (ignore) return; 
 
                 // set state variables for table
                 setEligibleRecipients((owed?.iOwe ?? [])
@@ -142,7 +125,7 @@ export default function SuggestedPayments() {
                 </div>
 
                 <div className="container container-2" data-aos="zoom-in-up">
-                    <section className="suggested-payments-panel" aria-labelledby="household-payment-suggestions">
+                    <section className="suggested-payments-panel" aria-labelledby="Household payment suggestions">
                         {rows.length === 0 ? (
                             <p className="household-note">No suggested payments.</p>
                         ) : (
