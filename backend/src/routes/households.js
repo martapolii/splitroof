@@ -8,6 +8,7 @@ const { runningBalances } = require("../services/balanceService");
 const { sharesOwedToUser } = require("../services/owedService");
 const { householdSpendingCents, spendingByCategory, spendingByMember } = require("../services/spendingService");
 const { budgetStatus } = require("../services/budgetService");
+const { answerQuestion, UNAVAILABLE_ERROR } = require("../services/assistantService");
 
 const router = express.Router();
 // Every household route requires a signed-in user. Putting this here means any
@@ -774,6 +775,45 @@ async function createSettlement(req, res, next) {
   }
 }
 
+// The longest question the assistant takes, in characters.
+const MAX_QUESTION_LENGTH = 500;
+
+// Household assistant (HM17, #230). The model only picks one of the allowed
+// read-only functions. The household comes from the route and the user from the
+// token, never from the question or the body. The question itself is not logged.
+async function askAssistant(req, res, next) {
+  try {
+    const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
+    if (!question) {
+      return res.status(400).json({ error: "Question is required" });
+    }
+    if (question.length > MAX_QUESTION_LENGTH) {
+      return res.status(400).json({ error: `Question must be ${MAX_QUESTION_LENGTH} characters or fewer` });
+    }
+
+    const householdId = req.household.id;
+    const answer = await answerQuestion(question, {
+      household: req.household,
+      userId: req.user.uid,
+      loadActivity: async () => {
+        const [snap, settlements] = await Promise.all([
+          db().collection("expenses").where("householdId", "==", householdId).get(),
+          loadSettlements(householdId),
+        ]);
+        return { expenses: snap.docs.map((doc) => doc.data()), settlements };
+      },
+    });
+    return res.json({ answer });
+  } catch (err) {
+    if (err.assistantUnavailable) {
+      // Only the kind of failure, so the question and the key never reach the logs
+      console.error("Assistant model call failed:", err.cause?.status || err.cause?.name || "unknown error");
+      return res.status(503).json({ error: UNAVAILABLE_ERROR });
+    }
+    return next(err);
+  }
+}
+
 router.post("/", createHousehold);
 router.post("/join", joinHousehold);
 router.get("/current", loadCurrentHousehold, requireHouseholdMember, getCurrentHousehold);
@@ -791,5 +831,6 @@ router.get("/:householdId/settlements", requireHouseholdMember, getSettlements);
 router.get("/:householdId/budgets", requireHouseholdMember, getBudgets);
 router.post("/:householdId/budgets", requireHouseholdMember, saveBudget);
 router.get("/:householdId/budget-progress", requireHouseholdMember, getBudgetProgress);
+router.post("/:householdId/assistant", requireHouseholdMember, askAssistant);
 
 module.exports = router;
