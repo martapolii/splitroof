@@ -384,6 +384,7 @@ const HouseholdDashboard = ({
             <Link className="frontend-button" to="/balances">Balances</Link>
             <Link className="frontend-button" to="/owed">Who Owes Me</Link>
             <Link className="frontend-button" to="/household">Household</Link>
+            <Link className="frontend-button" to="/assistant">Assistant</Link> {/* #228 */}
           </nav>
 
           <section className="household-dashboard-shell" ref={shellRef} aria-label="Household monthly spending and your balance">
