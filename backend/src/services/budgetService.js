@@ -69,4 +69,45 @@ function budgetStatus(expenses, budgets, month) {
   return CATEGORIES.map((category) => categoryBudget(expenses, budgets, category, month));
 }
 
-module.exports = { effectiveLimitCents, categoryBudget, budgetStatus };
+// Pace for one category (HM19): spent so far, projected to the end of the month.
+// The day and the month length are Toronto time, the same as torontoMonth.
+// A projection over the limit is likely to go over. No limit (null, or 0 like
+// effectiveLimitCents) means no pace.
+function torontoDay(today) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(today);
+  const value = (type) => Number(parts.find((part) => part.type === type).value);
+  return { year: value("year"), month: value("month"), day: value("day") };
+}
+
+function budgetPace(spentCents, limitCents, today) {
+  if (!Number.isSafeInteger(spentCents) || spentCents < 0) {
+    throw badRequest("Spent must be a non-negative whole number of cents.");
+  }
+  if (limitCents !== null && (!Number.isSafeInteger(limitCents) || limitCents < 0)) {
+    throw badRequest("A budget limit must be a non-negative whole number of cents.");
+  }
+  if (!(today instanceof Date) || Number.isNaN(today.getTime())) {
+    throw badRequest("Today must be a valid date.");
+  }
+
+  if (limitCents === null || limitCents === 0) return { status: "no-limit" };
+
+  const { year, month, day } = torontoDay(today);
+  // Day 0 of the next month is the last day of this one.
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const projectedCents = Math.round((spentCents * daysInMonth) / day);
+
+  return {
+    status: projectedCents > limitCents ? "likely-over" : "on-track",
+    projectedCents,
+    daysGone: day,
+    daysInMonth,
+  };
+}
+
+module.exports = { effectiveLimitCents, categoryBudget, budgetStatus, budgetPace };
