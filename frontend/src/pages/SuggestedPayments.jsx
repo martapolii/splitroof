@@ -5,7 +5,7 @@ import 'aos/dist/aos.css';
 import { apiFetch, HouseholdAPI } from "../api.js";
 import Hero from "../components/Hero.jsx";
 import { formatCents } from "../utils/expenseSplit.js";
-import "./WhoOwesMe.css";
+import "./SuggestedPayments.css";
 
 // Suggested Payments page ( #221 )
 export default function SuggestedPayments() {
@@ -23,7 +23,7 @@ export default function SuggestedPayments() {
 
 
     // AOS Animations
-    useEffect(() => { 
+    useEffect(() => {
         AOS.init();
     }, []);
 
@@ -34,7 +34,7 @@ export default function SuggestedPayments() {
         async function load() {
             try {
                 // get current household and user
-                const current = await HouseholdAPI.current(); 
+                const current = await HouseholdAPI.current();
                 if (ignore) return;
                 if (current?.household === null) {
                     setStatus("no-household");
@@ -124,45 +124,45 @@ export default function SuggestedPayments() {
                 </div>
 
                 <div className="container container-2" data-aos="zoom-in-up">
-                    <section className="owed-panel" aria-labelledby="household-payment-suggestions">
+                    <section className="suggested-payments-panel" aria-labelledby="household-payment-suggestions">
                         {rows.length === 0 ? (
                             <p className="household-note">No suggested payments.</p>
                         ) : (
-                            <table className="owed-table">
-                        {/* table that displays suggested payments: */}
-                            <thead>
-                                <tr>
-                                    <th scope="col">Payer</th>
-                                    <th scope="col">Receiver</th>
-                                    <th scope="col">Amount</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {/* iterate through the suggested payments and display them in the table */}
-                                {rows.map((row) => {
-                                    const receiver = row.receiverUsername || row.receiverId;
-                                    const amount = formatCents(row.amountCents);
-                                    const canPrefill = row.payerId === myUserId && 
-                                        eligibleRecipients.includes(row.receiverId);
-                                    const settlePath = `/settle?memberId=${encodeURIComponent(row.receiverId)}&amountCents=${row.amountCents}`;
+                            <table className="suggested-payments-table">
+                                {/* table that displays suggested payments: */}
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Payer</th>
+                                        <th scope="col">Receiver</th>
+                                        <th scope="col">Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {/* iterate through the suggested payments and display them in the table */}
+                                    {rows.map((row) => {
+                                        const receiver = row.receiverUsername || row.receiverId;
+                                        const amount = formatCents(row.amountCents);
+                                        const canPrefill = row.payerId === myUserId &&
+                                            eligibleRecipients.includes(row.receiverId);
+                                        const settlePath = `/settle?memberId=${encodeURIComponent(row.receiverId)}&amountCents=${row.amountCents}`;
 
-                                    return (
-                                        <tr key={`${row.payerId}:${row.receiverId}`}>
+                                        return (
+                                            <tr key={`${row.payerId}:${row.receiverId}`}>
                                                 <td scope="row">{row.payerUsername || row.payerId}</td>
-                                            <td>{receiver}</td>
-                                            <td>
-                                                {canPrefill ? (
-                                                    // show settlement link if the current user is the payer and the receiver is eligible for prefill
-                                                    <Link className="frontend-button" to={settlePath}>
-                                                        Settle Up {amount}
-                                                    </Link>
-                                                ) : amount}
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
+                                                <td>{receiver}</td>
+                                                <td>
+                                                    {canPrefill ? (
+                                                        // show settlement link if the current user is the payer and the receiver is eligible for prefill
+                                                        <Link className="frontend-button" to={settlePath}>
+                                                            Settle Up {amount}
+                                                        </Link>
+                                                    ) : amount}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
                         )}
                     </section>
                 </div>
