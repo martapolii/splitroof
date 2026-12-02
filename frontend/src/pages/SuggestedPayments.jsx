@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import AOS from 'aos';
 import 'aos/dist/aos.css';
-import { HouseholdAPI } from "../api.js";
+import { apiFetch, HouseholdAPI } from "../api.js";
 import Hero from "../components/Hero.jsx";
 import { formatCents } from "../utils/expenseSplit.js";
 import "./WhoOwesMe.css";
@@ -14,6 +14,12 @@ export default function SuggestedPayments() {
     const [rows, setRows] = useState([]);
     const [loadMessage, setLoadMessage] = useState("");
     const [status, setStatus] = useState("loading");
+
+    const loadError = (error) => (
+        error?.message === "Failed to fetch"
+            ? "Could not reach the API. Start the backend, then refresh."
+            : error?.message || "Could not load suggested payments."
+    );
 
 
     // AOS Animations
@@ -42,8 +48,10 @@ export default function SuggestedPayments() {
                     throw new Error("Could not identify the current user or household.");
                 }
 
-                // get suggested payments for current household
-                const result = await HouseholdAPI.suggestedPayments(householdId);
+                // **TO-DO**:Confirm this URL and the payments wrapper with Mitchel for #219
+                const result = await apiFetch(
+                    `/api/households/${encodeURIComponent(householdId)}/suggested-payments`,
+                );
                 if (ignore) return;
                 if (!Array.isArray(result?.payments)) {
                     throw new Error("Could not read the suggested payments list.");
@@ -69,7 +77,7 @@ export default function SuggestedPayments() {
 
             } catch (error) {
                 if (ignore) return;
-                setLoadMessage(error?.message || "Could not load suggested payments.");
+                setLoadMessage(loadError(error));
                 setStatus("error");
             }
         }
