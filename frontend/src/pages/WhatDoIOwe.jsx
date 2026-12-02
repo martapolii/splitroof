@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import AOS from "aos";
 import "aos/dist/aos.css";
 import { apiFetch, HouseholdAPI } from "../api.js";
@@ -153,6 +154,14 @@ export default function WhatDoIOwe() {
           </ul>
         )}
       </section>
+
+      {/* add link to suggested payments page ( #221 ) */}
+      <div className="owe-actions">
+        <Link className="frontend-button" to="/suggested-payments">
+          Suggested Payments
+        </Link>
+      </div>
+
     </Shell>
   );
 }

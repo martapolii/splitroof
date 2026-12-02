@@ -49,15 +49,33 @@ export default function SuggestedPayments() {
                 }
 
                 // **TO-DO**:Confirm this URL and the payments wrapper with Mitchel for #219
-                const result = await apiFetch(
+                /*  const result = await apiFetch(
                     `/api/households/${encodeURIComponent(householdId)}/suggested-payments`,
-                );
-                if (ignore) return;
-                if (!Array.isArray(result?.payments)) {
-                    throw new Error("Could not read the suggested payments list.");
-                }
+                ); */
+                // test for when no payments available:
+                   //const result = { payments: [] };
 
-                // separate payments into those owed by the current user and those owed by others, so we can display the current user's payments first
+                   // Temporary sample using someone the signed-in user already owes.
+                    const owed = await HouseholdAPI.amountsOwed(householdId);
+                    if (ignore) return;
+
+                    const debt = owed.iOwe.find((row) => row.amountCents > 0);
+                    if (!debt) {
+                    throw new Error("For this test, sign in as a member who owes someone.");
+                    }
+
+                    const mine = [
+                    {
+                        payerId: userId,
+                        payerUsername: current.user.username || "You",
+                        receiverId: debt.userId,
+                        receiverUsername: debt.username,
+                        amountCents: debt.amountCents,
+                    },
+                    ];
+                    const others = [];
+
+/*                 // separate payments into those owed by the current user and those owed by others, so we can display the current user's payments first
                 const mine = result.payments.filter((row) => row.payerId === userId);
                 const others = result.payments.filter((row) => row.payerId !== userId);
 
@@ -65,7 +83,7 @@ export default function SuggestedPayments() {
                 const owed = mine.length > 0
                     ? await HouseholdAPI.amountsOwed(householdId).catch(() => null)
                     : null;
-                if (ignore) return;
+                if (ignore) return; */
 
                 // set state variables for table
                 setEligibleRecipients((owed?.iOwe ?? [])
