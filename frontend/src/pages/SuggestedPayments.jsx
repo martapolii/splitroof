@@ -153,6 +153,7 @@ export default function SuggestedPayments() {
                                         <th scope="col">Payer</th>
                                         <th scope="col">Receiver</th>
                                         <th scope="col">Amount</th>
+                                        <th scope="col" aria-label="Actions"/>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -168,13 +169,13 @@ export default function SuggestedPayments() {
                                             <tr key={`${row.payerId}:${row.receiverId}`}>
                                                 <td scope="row">{row.payerUsername || row.payerId}</td>
                                                 <td>{receiver}</td>
+                                                <td> {amount}</td>
                                                 <td>
-                                                    {canPrefill ? (
-                                                        // show settlement link if the current user is the payer and the receiver is eligible for prefill
+                                                    {canPrefill && (
                                                         <Link className="frontend-button" to={settlePath}>
-                                                            Settle Up {amount}
+                                                            Settle Up
                                                         </Link>
-                                                    ) : amount}
+                                                    )}
                                                 </td>
                                             </tr>
                                         );
