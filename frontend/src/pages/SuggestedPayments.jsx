@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import AOS from 'aos';
 import 'aos/dist/aos.css';
 import Hero from "../components/Hero.jsx";
+import "./WhoOwesMe.css";
 
 // main business logic for the page
 export default function SuggestedPayments() {
@@ -25,8 +26,8 @@ export default function SuggestedPayments() {
 
     if (status === "no-household") {
         return (
-            <section className="container" aria-labelledby="owed-setup-heading">
-                <h1 id="owed-setup-heading">Set up your household</h1>
+                <section className="container" aria-labelledby="suggested-setup-heading">
+                    <h1 id="suggested-setup-heading">Set up your household</h1>
                 <p>Create a household or join an existing one using an invite code.</p>
                 <Link className="frontend-button" to="/household">
                     Create or Join a Household
@@ -41,7 +42,7 @@ export default function SuggestedPayments() {
                 <div className="dotted-bg" aria-hidden="true" />
                 <div className='container' data-aos="zoom-in-up">
                     <Hero
-                        phrases={["Househould dues", "Outstanding balances", "Who owes who"]}
+                        phrases={["Househould balances", "Who pays whom"]}
                         eyebrow="Suggested Payments"
                         fixedLine="Suggested Payments"
                         label="Suggested Payments"
