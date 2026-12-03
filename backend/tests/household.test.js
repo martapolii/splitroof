@@ -492,6 +492,62 @@ describe("household routes require sign-in", () => {
   });
 });
 
+// Verify category saves, admin access, and duplicate checks ( #246 )
+describe("POST /api/households/:householdId/categories", () => {
+  const url = "/api/households/houseA/categories";
+
+  beforeEach(() => {
+    seed();
+    authenticate();
+  });
+
+  it("lets the Household Admin save Pets on their household", async () => {
+    const res = await request(app)
+      .post(url)
+      .set("Authorization", "Bearer alex-token")
+      .send({ name: "  Pets  " });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ customCategories: ["Pets"] });
+    expect(db.docs["households/houseA"].customCategories).toEqual(["Pets"]);
+    expect(db.docs["households/houseB"].customCategories).toBeUndefined();
+  });
+
+  it("refuses a regular member of the same household", async () => {
+    db.docs["households/houseA"].memberIds.push("pat");
+
+    const res = await request(app)
+      .post(url)
+      .set("Authorization", "Bearer pat-token")
+      .send({ name: "Pets" });
+
+    expect(res.status).toBe(403);
+    expect(db.docs["households/houseA"].customCategories).toBeUndefined();
+  });
+
+  it("refuses a custom category with different capitalization", async () => {
+    db.docs["households/houseA"].customCategories = ["Pets"];
+
+    const res = await request(app)
+      .post(url)
+      .set("Authorization", "Bearer alex-token")
+      .send({ name: "  pETS  " });
+
+    expect(res.status).toBe(409);
+    expect(db.docs["households/houseA"].customCategories).toEqual(["Pets"]);
+  });
+
+  it("refuses a default category with different capitalization", async () => {
+    const res = await request(app)
+      .post(url)
+      .set("Authorization", "Bearer alex-token")
+      .send({ name: "groceries" });
+
+    expect(res.status).toBe(409);
+    expect(db.docs["households/houseA"].customCategories).toBeUndefined();
+  });
+});
+
 describe("GET /api/households/:householdId/members and /expenses", () => {
   beforeEach(() => {
     seed();
