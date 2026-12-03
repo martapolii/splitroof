@@ -1473,3 +1473,59 @@ describe("GET /api/households/:householdId/balance-summary (OC1)", () => {
     expect((await get()).status).toBe(403);
   });
 });
+
+describe("GET /api/households/:householdId/suggested-payments (OC2)", () => {
+  const path = "/api/households/houseA/suggested-payments";
+  const get = () => request(app).get(path).set("Authorization", "Bearer sam-token");
+
+  beforeEach(() => {
+    seed();
+    authenticate();
+    db.docs["households/houseA"].memberIds = ["alex", "sam", "pat"];
+    db.docs["users/pat"] = { username: "Pat" };
+  });
+
+  function addExpense(id, payerId, shareIds, shareCents, householdId = "houseA") {
+    db.docs[`expenses/${id}`] = {
+      householdId, payerId, amountCents: shareCents * shareIds.length,
+      shares: shareIds.map(userId => ({ userId, amountCents: shareCents })),
+    };
+  }
+
+  it("returns both $30 payments with usernames for a $90 three-way split", async () => {
+    addExpense("groceries", "alex", ["alex", "sam", "pat"], 3000);
+    addExpense("other-house", "sam", ["alex"], 700, "houseB");
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ payments: [
+      { payerId: "pat", payerUsername: "Pat", receiverId: "alex", receiverUsername: "Alex", amountCents: 3000 },
+      { payerId: "sam", payerUsername: "Sam", receiverId: "alex", receiverUsername: "Alex", amountCents: 3000 },
+    ] });
+  });
+
+  it("returns an empty payments array when a recorded payment settles the household", async () => {
+    addExpense("lunch", "alex", ["sam"], 1000);
+    db.docs["settlements/repaid"] = {
+      householdId: "houseA", payerId: "sam", receiverId: "alex", amountCents: 1000,
+    };
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ payments: [] });
+  });
+
+  it("suggests paying the final creditor when the middle member nets to zero", async () => {
+    addExpense("first", "sam", ["alex"], 1000);
+    addExpense("second", "pat", ["sam"], 1000);
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ payments: [
+      { payerId: "alex", payerUsername: "Alex", receiverId: "pat", receiverUsername: "Pat", amountCents: 1000 },
+    ] });
+  });
+
+  it("requires a signed-in member of the requested household", async () => {
+    expect((await request(app).get(path)).status).toBe(401);
+    db.docs["households/houseA"].memberIds = ["alex", "pat"];
+    expect((await get()).status).toBe(403);
+  });
+});

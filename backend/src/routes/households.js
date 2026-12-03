@@ -5,6 +5,7 @@ const { requireHouseholdMember } = require("../middleware/household");
 const { debtsBetweenMembers } = require("../services/debtService");
 const { splitEqualExpense, percentageSharesInCents } = require("../services/splitService");
 const { runningBalances } = require("../services/balanceService");
+const { suggestedPayments } = require("../services/suggestedService");
 const { sharesOwedToUser } = require("../services/owedService");
 const { householdSpendingCents, spendingByCategory, spendingByMember } = require("../services/spendingService");
 const { budgetStatus } = require("../services/budgetService");
@@ -409,6 +410,14 @@ async function loadSettlements(householdId) {
   return snap.docs.map((doc) => doc.data());
 }
 
+async function loadUsernames(ids) {
+  const entries = await Promise.all([...new Set(ids)].map(async (uid) => {
+    const user = await db().collection("users").doc(uid).get();
+    return [uid, user.data()?.username || uid];
+  }));
+  return new Map(entries);
+}
+
 // Who owes whom, between any two members (HA6, #78). Built from the saved shares,
 // with recorded payments taken off the debt between their payer and receiver (#206).
 async function getDebts(req, res, next) {
@@ -420,12 +429,7 @@ async function getDebts(req, res, next) {
     const settlements = await loadSettlements(req.household.id);
     const debts = debtsBetweenMembers(snap.docs.map((doc) => doc.data()), settlements);
 
-    const usernames = new Map();
-    const ids = new Set(debts.flatMap((debt) => [debt.fromUserId, debt.toUserId]));
-    await Promise.all([...ids].map(async (uid) => {
-      const userSnap = await db().collection("users").doc(uid).get();
-      usernames.set(uid, userSnap.data()?.username || uid);
-    }));
+    const usernames = await loadUsernames(debts.flatMap(debt => [debt.fromUserId, debt.toUserId]));
 
     return res.json({
       debts: debts.map((debt) => ({
@@ -441,18 +445,34 @@ async function getDebts(req, res, next) {
   }
 }
 
-// Every balance screen reads this. The list is the full household, not the
-// recent-expenses page, so an older share still counts. Recorded payments count
-// too (#205).
+// Use all household expenses and recorded settlements for both balance routes.
+async function loadHouseholdBalances(household) {
+  const [snap, settlements] = await Promise.all([
+    db().collection("expenses").where("householdId", "==", household.id).get(),
+    loadSettlements(household.id),
+  ]);
+  return runningBalances(household.memberIds, snap.docs.map(doc => doc.data()), settlements);
+}
+
 async function getBalances(req, res, next) {
   try {
-    const snap = await db()
-      .collection("expenses")
-      .where("householdId", "==", req.household.id)
-      .get();
-    const expenses = snap.docs.map((doc) => doc.data());
-    const settlements = await loadSettlements(req.household.id);
-    return res.json(runningBalances(req.household.memberIds, expenses, settlements));
+    return res.json(await loadHouseholdBalances(req.household));
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function getSuggestedPayments(req, res, next) {
+  try {
+    const balances = await loadHouseholdBalances(req.household);
+    const suggestions = suggestedPayments(balances);
+    const usernames = await loadUsernames(suggestions.flatMap(row => [row.payerId, row.receiverId]));
+    const payments = suggestions.map(row => ({
+      ...row,
+      payerUsername: usernames.get(row.payerId),
+      receiverUsername: usernames.get(row.receiverId),
+    }));
+    return res.json({ payments });
   } catch (err) {
     return next(err);
   }
@@ -823,6 +843,7 @@ router.get("/:householdId/expenses", requireHouseholdMember, getExpenses);
 router.post("/:householdId/expenses", requireHouseholdMember, createExpense);
 router.get("/:householdId/debts", requireHouseholdMember, getDebts);
 router.get("/:householdId/balances", requireHouseholdMember, getBalances);
+router.get("/:householdId/suggested-payments", requireHouseholdMember, getSuggestedPayments);
 router.get("/:householdId/owed-to-me", requireHouseholdMember, getOwedToMe);
 router.get("/:householdId/amounts-owed", requireHouseholdMember, getAmountsOwed);
 router.get("/:householdId/balance-summary", requireHouseholdMember, getBalanceSummary);
