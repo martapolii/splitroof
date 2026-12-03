@@ -3,6 +3,7 @@ import AOS from "aos";
 import "aos/dist/aos.css";
 import { apiFetch, HouseholdAPI } from "../api.js";
 import { formatCents } from "../utils/expenseSplit.js";
+import { formatMoney } from "../utils/formatMoney.js";
 import "./WhatDoIOwe.css";
 
 const OWE_PATH = (householdId) => `/api/households/${householdId}/balance-summary`;
@@ -87,6 +88,7 @@ export default function WhatDoIOwe() {
   }
 
   if (!data) return null;
+  const expenses = data.expenses ?? [];
 
   const debts = (data.directDebts ?? []).filter((d) => d.amountCents !== 0);
   // Settled only when the net balance AND every direct debt are $0.
@@ -148,6 +150,30 @@ export default function WhatDoIOwe() {
               <li key={`${debt.userId}-${debt.direction}`} className="owe-debt-row">
                 <span>{debtText(debt)}</span>
                 <strong>{formatCents(debt.amountCents)}</strong>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* #214: Show every expense returned by the balance summary. */}
+      <section className="owe-card" aria-labelledby="owe-expenses-heading">
+        <h2 id="owe-expenses-heading" className="owe-label">Expenses</h2>
+        {expenses.length === 0 ? (
+          <p>No expenses to show.</p>
+        ) : (
+          <ul className="owe-debts">
+            {expenses.map((expense) => (
+              <li key={expense.id} className="owe-debt-row">
+                <div>
+                  <strong>{expense.description}</strong>
+                  <div>{expense.date}</div>
+                  {expense.paidByMe && <div>Paid by you</div>}
+                </div>
+                <div>
+                  <div>Total {formatMoney(expense.amountCents)}</div>
+                  <div>My share {formatMoney(expense.myShareCents)}</div>
+                </div>
               </li>
             ))}
           </ul>
