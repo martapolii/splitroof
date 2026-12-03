@@ -78,6 +78,9 @@ export const HouseholdAPI = {
       method: "POST",
       body,
     }),
+  // Saved payments for this household (BH3, #114).
+  settlements: (householdId) =>
+    apiFetch(`/api/households/${encodeURIComponent(householdId)}/settlements`),
 };
 
 // #228 assistant route (the backend in #230 follows this shape)
