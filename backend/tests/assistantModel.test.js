@@ -54,12 +54,12 @@ describe("assistantModel.chooseFunction", () => {
     expect(params.output_config).toEqual({ effort: "low" });
     expect(typeof params.system).toBe("string");
     expect(params.messages).toEqual([{ role: "user", content: "What is my net balance?" }]);
-    expect(params.tools).toEqual([{
-      name: "my_net_balance",
-      description: TOOLS[0].description,
+    expect(params.tools).toEqual(["my_net_balance", "my_debts", "owed_to_me"].map((name, i) => ({
+      name,
+      description: TOOLS[i].description,
       strict: true,
       input_schema: { type: "object", properties: {}, required: [], additionalProperties: false },
-    }]);
+    })));
     // tool_choice any/tool is a 400 on this model, and these are not allowed with it either
     for (const key of ["tool_choice", "thinking", "temperature", "top_p", "top_k"]) {
       expect(params).not.toHaveProperty(key);
