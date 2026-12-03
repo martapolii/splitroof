@@ -153,15 +153,13 @@ export default function WhatDoIOwe() {
             ))}
           </ul>
         )}
+        {/* add link to suggested payments page ( #221 ) */}
+        <div className="owe-actions">
+          <Link className="frontend-button" to="/suggested-payments">
+            Suggested Payments
+          </Link>
+        </div>
       </section>
-
-      {/* add link to suggested payments page ( #221 ) */}
-      <div className="owe-actions">
-        <Link className="frontend-button" to="/suggested-payments">
-          Suggested Payments
-        </Link>
-      </div>
-
     </Shell>
   );
 }
