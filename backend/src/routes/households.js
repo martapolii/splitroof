@@ -235,6 +235,45 @@ const RECENT_EXPENSE_LIMIT = 50;
 // Same six names as frontend/src/categories.js and docs/data-model.md.
 const CATEGORIES = ["Rent", "Utilities", "Groceries", "Household", "Entertainment", "Other"];
 
+// Save unique custom categories for the Household Admin ( #246 )
+async function addCustomCategory(req, res, next) {
+  try {
+    const ref = db().collection("households").doc(req.household.id);
+    const customCategories = await db().runTransaction(async (transaction) => {
+      const snap = await transaction.get(ref);
+      if (!snap.exists) {
+        throw httpError(404, "Household not found");
+      }
+
+      const household = snap.data();
+      if (household.adminId !== req.user.uid) {
+        throw httpError(403, "Only the Household Admin can add categories");
+      }
+
+      const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+      if (!name) {
+        throw httpError(400, "Category name is required");
+      }
+
+      const existing = household.customCategories ?? [];
+      const duplicate = [...CATEGORIES, ...existing].some(
+        (category) => category.toLowerCase() === name.toLowerCase()
+      );
+      if (duplicate) {
+        throw httpError(409, "A category with that name already exists");
+      }
+
+      const updated = [...existing, name];
+      transaction.update(ref, { customCategories: updated });
+      return updated;
+    });
+
+    return res.status(201).json({ customCategories });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 function isCalendarDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split("-").map(Number);
