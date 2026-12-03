@@ -11,8 +11,25 @@
   width: 100%;
 }
 
-.settle-note {
+.settle-note,
+.settle-result {
   margin-bottom: 16px;
+}
+
+.settle-result p {
+  margin: 0 0 8px;
+}
+
+.settle-result-label {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 5px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.settle-whole {
+  margin-bottom: 10px;
 }
 
 .settle-form select,
