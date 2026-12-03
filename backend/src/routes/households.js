@@ -838,6 +838,7 @@ router.post("/", createHousehold);
 router.post("/join", joinHousehold);
 router.get("/current", loadCurrentHousehold, requireHouseholdMember, getCurrentHousehold);
 router.get("/:householdId", requireHouseholdMember, getHousehold);
+router.post("/:householdId/categories", requireHouseholdMember, addCustomCategory);
 router.get("/:householdId/members", requireHouseholdMember, getMembers);
 router.get("/:householdId/expenses", requireHouseholdMember, getExpenses);
 router.post("/:householdId/expenses", requireHouseholdMember, createExpense);
