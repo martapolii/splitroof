@@ -48,7 +48,7 @@ export default function SuggestedPayments() {
                     throw new Error("Could not identify the current user or household.");
                 }
 
-                // **TO-DO**:Confirm this URL and the payments wrapper with Mitchel for #219
+                // #219: Read the household's suggested payments.
                   const result = await apiFetch(
                     `/api/households/${encodeURIComponent(householdId)}/suggested-payments`,
                 ); 
@@ -62,11 +62,16 @@ export default function SuggestedPayments() {
                 const mine = result.payments.filter((row) => row.payerId === userId);
                 const others = result.payments.filter((row) => row.payerId !== userId);
 
-                // Settle Up can prefill receipients listed in iOwe
+                // #83: Settle Up can prefill recipients listed in iOwe
                 const owed = mine.length > 0
-                    ? await HouseholdAPI.amountsOwed(householdId).catch(() => null)
+                    ? await HouseholdAPI.amountsOwed(householdId).catch(() => {
+                        if (!ignore) {
+                            setLoadMessage("Could not check which payments can open Settle Up. Refresh to try again.");
+                        }
+                        return null;
+                    })
                     : null;
-                if (ignore) return; 
+                if (ignore) return;
 
                 // set state variables for table
                 setEligibleRecipients((owed?.iOwe ?? [])
@@ -115,19 +120,20 @@ export default function SuggestedPayments() {
                 <div className="dotted-bg" aria-hidden="true" />
                 <div className='container' data-aos="zoom-in-up">
                     <Hero
-                        phrases={["Househould balances", "Who pays whom"]}
+                        phrases={["Household balances", "Who pays whom"]}
                         eyebrow="Suggested Payments"
                         fixedLine="Suggested Payments"
                         label="Suggested Payments"
-                        subtext={`Suggested payments.`}
+                        subtext={"Your suggested payments appear first."}
                         sectionLabel="Suggested Payments"
                     />
                 </div>
 
                 <div className="container container-2" data-aos="zoom-in-up">
-                    <section className="suggested-payments-panel" aria-labelledby="Household payment suggestions">
+                    <section className="suggested-payments-panel" aria-label="Household payment suggestions">
+                        {loadMessage && <p className="info-box error" role="alert">{loadMessage}</p>}
                         {rows.length === 0 ? (
-                            <p className="household-note">No suggested payments.</p>
+                            <p className="household-note">Everyone is settled up. No payments are needed.</p>
                         ) : (
                             <table className="suggested-payments-table">
                                 {/* table that displays suggested payments: */}
@@ -144,13 +150,14 @@ export default function SuggestedPayments() {
                                     {rows.map((row) => {
                                         const receiver = row.receiverUsername || row.receiverId;
                                         const amount = formatCents(row.amountCents);
-                                        const canPrefill = row.payerId === myUserId &&
+                                        const isMyPayment = row.payerId === myUserId;
+                                        const canPrefill = isMyPayment &&
                                             eligibleRecipients.includes(row.receiverId);
                                         const settlePath = `/settle?memberId=${encodeURIComponent(row.receiverId)}&amountCents=${row.amountCents}`;
 
                                         return (
                                             <tr key={`${row.payerId}:${row.receiverId}`}>
-                                                <td scope="row">{row.payerUsername || row.payerId}</td>
+                                                <th scope="row">{row.payerUsername || row.payerId}</th>
                                                 <td>{receiver}</td>
                                                 <td> {amount}</td>
                                                 <td>
@@ -158,6 +165,10 @@ export default function SuggestedPayments() {
                                                         <Link className="frontend-button" to={settlePath}>
                                                             Settle Up
                                                         </Link>
+                                                    )}
+                                                    {/* #221: Explain the missing action on an indirect payment. */}
+                                                    {isMyPayment && !canPrefill && !loadMessage && (
+                                                        <span>Settle Up is unavailable for this payment.</span>
                                                     )}
                                                 </td>
                                             </tr>
