@@ -861,6 +861,7 @@ async function askAssistant(req, res, next) {
         ]);
         return { expenses: snap.docs.map((doc) => doc.data()), settlements };
       },
+      loadUsernames,
     });
     return res.json({ answer });
   } catch (err) {
