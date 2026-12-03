@@ -1,3 +1,53 @@
+function findCycle(outgoing, members) {
+  const finished = new Set();
+  const path = [];
+
+  function visit(userId) {
+    const start = path.findIndex(debt => debt.fromUserId === userId);
+    if (start !== -1) return path.slice(start);
+    if (finished.has(userId)) return null;
+
+    for (const target of members) {
+      const debt = outgoing.get(userId)?.get(target);
+      if (!debt || debt.amountCents === 0) continue;
+      path.push(debt);
+      const cycle = visit(target);
+      if (cycle) return cycle;
+      path.pop();
+    }
+    finished.add(userId);
+    return null;
+  }
+
+  for (const member of members) {
+    const cycle = visit(member);
+    if (cycle) return cycle;
+  }
+  return null;
+}
+
+// Subtracting the same amount all around a loop preserves each member's balance.
+// Each pass removes at least one edge. The maps refer only to this read's debts.
+function cancelCycles(debts) {
+  const outgoing = new Map();
+  const users = new Set();
+  for (const debt of debts) {
+    users.add(debt.fromUserId);
+    users.add(debt.toUserId);
+    if (!outgoing.has(debt.fromUserId)) outgoing.set(debt.fromUserId, new Map());
+    outgoing.get(debt.fromUserId).set(debt.toUserId, debt);
+  }
+
+  const members = [...users].sort();
+  let cycle = findCycle(outgoing, members);
+  while (cycle) {
+    const smallest = Math.min(...cycle.map(debt => debt.amountCents));
+    for (const debt of cycle) debt.amountCents -= smallest;
+    cycle = findCycle(outgoing, members);
+  }
+  return debts.filter(debt => debt.amountCents > 0);
+}
+
 // BH/HA6 (#78): who owes whom, straight from the saved shares.
 // For every expense, each person with a share (other than the payer) owes the payer
 // that share. Debts between the same two people are netted into one amount, and
@@ -51,7 +101,7 @@ function debtsBetweenMembers(expenses, settlements = []) {
     if (cents < 0) debts.push({ fromUserId: second, toUserId: first, amountCents: -cents });
   }
 
-  return debts.sort((a, b) =>
+  return cancelCycles(debts).sort((a, b) =>
     b.amountCents - a.amountCents ||
     a.fromUserId.localeCompare(b.fromUserId) ||
     a.toUserId.localeCompare(b.toUserId));

@@ -1,0 +1,25 @@
+.assistant-page {
+  padding: 8px 0;
+}
+
+.assistant-form {
+  margin-top: 16px;
+}
+
+.assistant-form .frontend-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.assistant-answer {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: var(--border-radius-5);
+  background-color: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+}
+
+.assistant-answer p {
+  margin: 0;
+  white-space: pre-wrap;
+}
