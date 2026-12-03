@@ -14,6 +14,7 @@ import WhatDoIOwe from "./pages/WhatDoIOwe";
 import BudgetProgress from "./pages/BudgetProgress"; // #89
 import SettleUp from "./pages/SettleUp";
 import Assistant from "./pages/Assistant"; // #228
+import SuggestedPayments from "./pages/SuggestedPayments"; // #221
 
 // Pages inside the app need a signed in user. Anyone else goes to the sign in page (HM1).
 function RequireAuth() {
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="/household" element={<Household />} />
           <Route path="/budget-progress" element={<BudgetProgress />} /> {/* #89 */}
           <Route path="/assistant" element={<Assistant />} /> {/* #228 */}
+          <Route path="/suggested-payments" element={<SuggestedPayments />} /> {/* #221 */}
         </Route>
       </Route>
 
