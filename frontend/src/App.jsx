@@ -11,6 +11,7 @@ import Balances from "./pages/Balances";
 import WhoOwesMe from "./pages/WhoOwesMe";
 import Household from "./pages/Household";
 import WhatDoIOwe from "./pages/WhatDoIOwe";
+import Budgets from "./pages/Budgets"; // #86
 import BudgetProgress from "./pages/BudgetProgress"; // #89
 import SettleUp from "./pages/SettleUp";
 import Assistant from "./pages/Assistant"; // #228
@@ -58,6 +59,7 @@ export default function App() {
           <Route path="/what-i-owe" element={<WhatDoIOwe />} /> {/* #213 */}
           <Route path="/settle" element={<SettleUp />} />
           <Route path="/household" element={<Household />} />
+          <Route path="/budgets" element={<Budgets />} /> {/* #86 */}
           <Route path="/budget-progress" element={<BudgetProgress />} /> {/* #89 */}
           <Route path="/assistant" element={<Assistant />} /> {/* #228 */}
           <Route path="/suggested-payments" element={<SuggestedPayments />} /> {/* #221 */}

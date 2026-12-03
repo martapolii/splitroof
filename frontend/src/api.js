@@ -80,6 +80,18 @@ export const HouseholdAPI = {
     }),
 };
 
+export const BudgetAPI = {
+  list: (householdId, month) => {
+    const query = month ? `?month=${encodeURIComponent(month)}` : "";
+    return apiFetch(`/api/households/${encodeURIComponent(householdId)}/budgets${query}`);
+  },
+  save: (householdId, { category, month, limitCents }) =>
+    apiFetch(`/api/households/${encodeURIComponent(householdId)}/budgets`, {
+      method: "POST",
+      body: { category, month, limitCents },
+    }),
+};
+
 // #228 assistant route (the backend in #230 follows this shape)
 // POST /api/households/:householdId/assistant
 // request: { question: string }
