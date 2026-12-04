@@ -68,7 +68,53 @@ test("shows the direct debts from the route", async () => {
   expect(within(debts).getByText("$15.00")).toBeInTheDocument();
 });
 
-// Test the link to the Suggested Payments page (#221) 
+// #214: OC1 test 2 shows a paid expense with the user's share.
+test("shows expenses and marks the one I paid", async () => {
+  HouseholdAPI.current.mockResolvedValue(current);
+  apiFetch.mockResolvedValue({
+    ...summary,
+    expenses: [
+      {
+        id: "groceries",
+        date: "2026-12-02",
+        description: "Groceries",
+        amountCents: 120000,
+        payerId: "sam",
+        paidByMe: true,
+        myShareCents: 1500,
+      },
+      {
+        id: "internet",
+        date: "2026-12-01",
+        description: "Internet",
+        amountCents: 6000,
+        payerId: "u2",
+        paidByMe: false,
+        myShareCents: 2000,
+      },
+    ],
+  });
+
+  render(<WhatDoIOwe />, { wrapper: MemoryRouter });
+
+  const expenses = await screen.findByRole("region", { name: "Expenses" });
+  const rows = within(expenses).getAllByRole("listitem");
+  expect(rows).toHaveLength(2);
+
+  const groceries = within(rows[0]);
+  expect(groceries.getByText("Groceries")).toBeInTheDocument();
+  expect(groceries.getByText("2026-12-02")).toBeInTheDocument();
+  expect(groceries.getByText("Total $1200.00")).toBeInTheDocument();
+  expect(groceries.getByText("My share $15.00")).toBeInTheDocument();
+  expect(groceries.getByText("Paid by you")).toBeInTheDocument();
+
+  const internet = within(rows[1]);
+  expect(internet.getByText("Internet")).toBeInTheDocument();
+  expect(internet.getByText("My share $20.00")).toBeInTheDocument();
+  expect(internet.queryByText("Paid by you")).toBeNull();
+});
+
+// Test the link to the Suggested Payments page (#221)
 test("links to Suggested Payments page", async () => {
   HouseholdAPI.current.mockResolvedValue(current);
   apiFetch.mockResolvedValue(summary);
