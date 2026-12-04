@@ -35,6 +35,18 @@ function peopleYouOwe(data) {
 
 const memberName = (row) => row?.username || row?.userId || "this member";
 
+// Same payer, receiver, amount, and date as a payment already saved (#209).
+function alreadyRecorded(payments, payment) {
+  return (Array.isArray(payments) ? payments : []).some((saved) =>
+    saved?.payerId === payment.payerId
+    && saved?.receiverId === payment.receiverId
+    && saved?.amountCents === payment.amountCents
+    && saved?.date === payment.date
+  );
+}
+
+const paymentsFrom = (owed) => (Array.isArray(owed?.payments) ? owed.payments : []);
+
 const loadError = (error) => (
   error?.message === "Failed to fetch"
     ? "Could not reach the API. Start the backend, then refresh."
@@ -50,9 +62,12 @@ export default function SettleUp() {
   const [memberId, setMemberId] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(todayDateInput);
+  const [payments, setPayments] = useState([]);
+  const [payerId, setPayerId] = useState("");
   const [formMessage, setFormMessage] = useState("");
   const [saved, setSaved] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   const selected = options.find((row) => row.userId === memberId) || null;
 
@@ -93,6 +108,8 @@ export default function SettleUp() {
         const owed = await HouseholdAPI.amountsOwed(current.household.id);
         if (ignore) return;
         setHouseholdId(current.household.id);
+        setPayerId(current.user?.uid || "");
+        setPayments(paymentsFrom(owed));
         applyDebts(owed, prefer);
         setStatus("ready");
       } catch (error) {
@@ -116,6 +133,33 @@ export default function SettleUp() {
     setAmount(row ? centsToInput(row.amountCents) : "");
     setFormMessage("");
     setSaved("");
+    setConfirming(false);
+  };
+
+  const savePayment = async (amountCents) => {
+    setSaving(true);
+    setConfirming(false);
+    try {
+      await HouseholdAPI.createSettlement(householdId, {
+        receiverId: selected.userId,
+        amountCents,
+        date,
+      });
+      // The payment is already saved. A failed refresh must not look like a failed save.
+      const recorded = { payerId, receiverId: selected.userId, amountCents, date };
+      try {
+        const owed = await HouseholdAPI.amountsOwed(householdId);
+        setPayments(paymentsFrom(owed));
+        applyDebts(owed, { memberId: "", amount: "" });
+      } catch {
+        setPayments((current) => [...current, recorded]);
+      }
+      setSaved("Payment recorded.");
+    } catch (error) {
+      setFormMessage(error?.message || "Could not record payment.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const recordPayment = async (event) => {
@@ -130,21 +174,18 @@ export default function SettleUp() {
 
     // The route stores the signed-in user as payerId and only needs the receiver.
     const amountCents = dollarsToCents(amount);
-    setSaving(true);
-    try {
-      await HouseholdAPI.createSettlement(householdId, {
-        receiverId: selected.userId,
-        amountCents,
-        date,
-      });
-      const owed = await HouseholdAPI.amountsOwed(householdId);
-      applyDebts(owed, { memberId: "", amount: "" });
-      setSaved("Payment recorded.");
-    } catch (error) {
-      setFormMessage(error?.message || "Could not record payment.");
-    } finally {
-      setSaving(false);
+    const duplicate = alreadyRecorded(payments, {
+      payerId,
+      receiverId: selected.userId,
+      amountCents,
+      date,
+    });
+    if (duplicate) {
+      setConfirming(true);
+      return;
     }
+
+    await savePayment(amountCents);
   };
 
   if (status === "loading") {
@@ -210,6 +251,26 @@ export default function SettleUp() {
                 {direction ? <p className="household-note settle-note">{direction}</p> : null}
                 {saved ? <p className="info-box" role="status">{saved}</p> : null}
                 {formMessage ? <p className="info-box error" role="alert">{formMessage}</p> : null}
+                {confirming ? (
+                  <div className="settle-confirm" role="alert">
+                    <p>
+                      {`A payment from you to ${memberName(selected)} for ${formatCents(dollarsToCents(amount))} on ${date} is already recorded. You can check Settlement History first.`}
+                    </p>
+                    <div className="settle-confirm-actions">
+                      <button
+                        type="button"
+                        className="frontend-button"
+                        disabled={saving}
+                        onClick={() => savePayment(dollarsToCents(amount))}
+                      >
+                        {saving ? "Saving..." : "Pay"}
+                      </button>
+                      <button type="button" className="frontend-button" onClick={() => setConfirming(false)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="form-group">
                   <label htmlFor="settle-amount">Amount</label>
@@ -218,7 +279,10 @@ export default function SettleUp() {
                     type="text"
                     inputMode="decimal"
                     value={amount}
-                    onChange={(event) => setAmount(sanitizeMoney(event.target.value))}
+                    onChange={(event) => {
+                      setAmount(sanitizeMoney(event.target.value));
+                      setConfirming(false);
+                    }}
                     autoComplete="off"
                   />
                 </div>
@@ -229,7 +293,10 @@ export default function SettleUp() {
                     id="settle-date"
                     type="date"
                     value={date}
-                    onChange={(event) => setDate(event.target.value)}
+                    onChange={(event) => {
+                      setDate(event.target.value);
+                      setConfirming(false);
+                    }}
                   />
                 </div>
 
