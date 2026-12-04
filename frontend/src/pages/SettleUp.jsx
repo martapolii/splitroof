@@ -45,6 +45,8 @@ function alreadyRecorded(payments, payment) {
   );
 }
 
+const paymentsFrom = (owed) => (Array.isArray(owed?.payments) ? owed.payments : []);
+
 const loadError = (error) => (
   error?.message === "Failed to fetch"
     ? "Could not reach the API. Start the backend, then refresh."
@@ -103,14 +105,11 @@ export default function SettleUp() {
           setStatus("no-household");
           return;
         }
-        const [owed, savedPayments] = await Promise.all([
-          HouseholdAPI.amountsOwed(current.household.id),
-          HouseholdAPI.settlements(current.household.id),
-        ]);
+        const owed = await HouseholdAPI.amountsOwed(current.household.id);
         if (ignore) return;
         setHouseholdId(current.household.id);
         setPayerId(current.user?.uid || "");
-        setPayments(Array.isArray(savedPayments) ? savedPayments : []);
+        setPayments(paymentsFrom(owed));
         applyDebts(owed, prefer);
         setStatus("ready");
       } catch (error) {
@@ -146,12 +145,15 @@ export default function SettleUp() {
         amountCents,
         date,
       });
-      const [owed, savedPayments] = await Promise.all([
-        HouseholdAPI.amountsOwed(householdId),
-        HouseholdAPI.settlements(householdId),
-      ]);
-      setPayments(Array.isArray(savedPayments) ? savedPayments : []);
-      applyDebts(owed, { memberId: "", amount: "" });
+      // The payment is already saved. A failed refresh must not look like a failed save.
+      const recorded = { payerId, receiverId: selected.userId, amountCents, date };
+      try {
+        const owed = await HouseholdAPI.amountsOwed(householdId);
+        setPayments(paymentsFrom(owed));
+        applyDebts(owed, { memberId: "", amount: "" });
+      } catch {
+        setPayments((current) => [...current, recorded]);
+      }
       setSaved("Payment recorded.");
     } catch (error) {
       setFormMessage(error?.message || "Could not record payment.");
