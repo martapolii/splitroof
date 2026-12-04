@@ -29,6 +29,7 @@ const links = [
   { to: "/settle", label: "Settle Up" },
   { to: "/household", label: "Household" },
   { to: "/budget-progress", label: "Budget Progress" },
+  { to: "/suggested-payments", label: "Suggested Payments"} 
 ];
 
 export default function Header() {

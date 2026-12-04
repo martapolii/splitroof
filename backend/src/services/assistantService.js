@@ -1,5 +1,7 @@
 const assistantModel = require("./assistantModel");
 const { runningBalances } = require("./balanceService");
+const { debtsBetweenMembers } = require("./debtService");
+const { sharesOwedToUser } = require("./owedService");
 
 // HM17 (#230). The assistant can only run the read-only functions listed here.
 // Whatever the model picks is checked against this list before anything runs.
@@ -24,6 +26,18 @@ function netBalanceAnswer(balanceCents) {
   return "Your net balance is $0.00, so you are all settled up.";
 }
 
+// "Sam $30.00", "Sam $30.00 and Pat $5.00", "Sam $30.00, Pat $5.00 and Lee $1.00"
+function listOf(parts) {
+  if (parts.length < 2) return parts.join("");
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+function myNetBalance(household, userId, expenses, settlements) {
+  const mine = runningBalances(household.memberIds, expenses, settlements)
+    .find((row) => row.userId === userId);
+  return mine ? mine.balanceCents : 0;
+}
+
 // args lists every argument a function takes and its type. The input must have
 // exactly these keys, so an extra key is refused too.
 const FUNCTIONS = new Map([
@@ -34,9 +48,40 @@ const FUNCTIONS = new Map([
     // Same data and calculation as GET .../balances
     async run({ household, userId, loadActivity }) {
       const { expenses, settlements } = await loadActivity();
-      const mine = runningBalances(household.memberIds, expenses, settlements)
-        .find((row) => row.userId === userId);
-      return netBalanceAnswer(mine ? mine.balanceCents : 0);
+      return netBalanceAnswer(myNetBalance(household, userId, expenses, settlements));
+    },
+  }],
+  // #231: direct debts each way, then the net balance, so the answer says which is which
+  ["my_debts", {
+    description: "Get what the signed-in user owes each other member directly in their current household, "
+      + "and their net balance. Use for questions like \"How much do I owe?\". Takes no arguments.",
+    args: {},
+    // Same debts as GET .../debts and Settle Up
+    async run({ household, userId, loadActivity, loadUsernames }) {
+      const { expenses, settlements } = await loadActivity();
+      const debts = debtsBetweenMembers(expenses, settlements).filter((debt) => debt.fromUserId === userId);
+      const net = netBalanceAnswer(myNetBalance(household, userId, expenses, settlements));
+      if (debts.length === 0) return `You don't owe anyone directly. ${net}`;
+
+      const usernames = await loadUsernames(debts.map((debt) => debt.toUserId));
+      const parts = debts.map((debt) => `${usernames.get(debt.toUserId)} ${dollars(debt.amountCents)}`);
+      return `You owe ${listOf(parts)} directly. ${net}`;
+    },
+  }],
+  ["owed_to_me", {
+    description: "Get what each other member owes the signed-in user directly in their current household, "
+      + "and their net balance. Use for questions like \"How much am I owed?\". Takes no arguments.",
+    args: {},
+    // Same numbers as GET .../owed-to-me (Who Owes Me)
+    async run({ household, userId, loadActivity, loadUsernames }) {
+      const { expenses, settlements } = await loadActivity();
+      const { owed } = sharesOwedToUser(userId, expenses, settlements);
+      const net = netBalanceAnswer(myNetBalance(household, userId, expenses, settlements));
+      if (owed.length === 0) return `Nobody owes you anything directly. ${net}`;
+
+      const usernames = await loadUsernames(owed.map((row) => row.userId));
+      const parts = owed.map((row) => `${usernames.get(row.userId)} owes you ${dollars(row.amountCents)}`);
+      return `${listOf(parts)} directly. ${net}`;
     },
   }],
 ]);
@@ -71,7 +116,7 @@ function unavailableError(cause) {
   return error;
 }
 
-// context: { household, userId, loadActivity } from the route, never from the question.
+// context: { household, userId, loadActivity, loadUsernames } from the route, never from the question.
 // chooseFunction can be swapped out, but the tests replace assistantModel.js with jest.mock.
 async function answerQuestion(question, context, chooseFunction = assistantModel.chooseFunction) {
   let call;

@@ -114,15 +114,14 @@ test("shows expenses and marks the one I paid", async () => {
   expect(internet.queryByText("Paid by you")).toBeNull();
 });
 
-
-// the Suggested Payments page (#221) doesn't exist yet, so there is no link to it
-test("has no Suggested Payments link until that page exists", async () => {
+// Test the link to the Suggested Payments page (#221)
+test("links to Suggested Payments page", async () => {
   HouseholdAPI.current.mockResolvedValue(current);
   apiFetch.mockResolvedValue(summary);
   render(<WhatDoIOwe />, { wrapper: MemoryRouter });
 
-  await screen.findByRole("region", { name: "Net balance" });
-  expect(screen.queryByRole("link", { name: "Suggested Payments" })).not.toBeInTheDocument();
+  const link = await screen.findByRole("link", { name: "Suggested Payments" });
+  expect(link).toHaveAttribute("href", "/suggested-payments");
 });
 
 test("shows an error when the user has no household", async () => {
