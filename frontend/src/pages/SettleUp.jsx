@@ -49,6 +49,27 @@ function peopleYouOwe(data) {
 
 const memberName = (row) => row?.username || row?.userId || "this member";
 
+// A payment larger than the debt flips it the other way. Settled means no
+// direct debt is left in either direction.
+function directDebtCents(data, userId) {
+  const rows = (Array.isArray(data?.directDebts) ? data.directDebts : [])
+    .filter((row) => row?.userId === userId && Number(row.amountCents) > 0);
+  const debt = rows.find((row) => row.direction === "iOwe")
+    || rows.find((row) => row.direction === "owedToMe");
+  return debt?.amountCents ?? 0;
+}
+
+// The reloaded summary can drop a debt that just flipped. Paying more than the
+// direct debt on the form leaves that difference, so it is not settled.
+function directDebtAfterPayment(summary, member, paidCents) {
+  const recorded = directDebtCents(summary, member?.userId);
+  if (recorded > 0) return recorded;
+  const owed = Number(member?.amountCents) || 0;
+  const paid = Number(paidCents) || 0;
+  if (paid > owed) return paid - owed;
+  return 0;
+}
+
 const loadError = (error) => (
   error?.message === "Failed to fetch"
     ? "Could not reach the API. Start the backend, then refresh."
@@ -132,6 +153,7 @@ export default function SettleUp() {
   };
 
   const savePayment = async (paidMember, amountCents) => {
+    setResult(null);
     setFormMessage("");
 
     if (!paidMember) {
@@ -154,11 +176,9 @@ export default function SettleUp() {
       });
       const summary = await HouseholdAPI.balanceSummary(householdId);
       applyDebts(summary, { memberId: "", amount: "" });
-      const debt = (Array.isArray(summary?.directDebts) ? summary.directDebts : [])
-        .find((row) => row?.userId === paidMember.userId && row?.direction === "iOwe");
       setResult({
         username: memberName(paidMember),
-        directDebtCents: debt?.amountCents ?? 0,
+        directDebtCents: directDebtAfterPayment(summary, paidMember, amountCents),
         netBalanceCents: summary?.netBalanceCents ?? 0,
       });
     } catch (error) {
