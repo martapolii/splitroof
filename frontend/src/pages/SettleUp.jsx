@@ -4,7 +4,7 @@ import AOS from "aos";
 import "aos/dist/aos.css";
 import { HouseholdAPI } from "../api.js";
 import Hero from "../components/Hero.jsx";
-import { dollarsToCents, formatCents, sanitizeMoney, todayDateInput } from "../utils/expenseSplit.js";
+import { dollarsToCents, formatCents, sanitizeMoney } from "../utils/expenseSplit.js";
 import "./SettleUp.css";
 
 // Suggested Payments (#221) can open /settle?member=<userId>&amount=20
@@ -25,15 +25,50 @@ const amountFromSearch = (params) => {
   return "";
 };
 
+// Today's date in Toronto. The browser's own zone would already be tomorrow
+// on an evening payment, and the settlement route uses this same zone.
+function torontoToday() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type) => parts.find((item) => item.type === type).value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
 // People the signed-in user can pay. The settlement route records that user as
-// the payer, so members who owe them stay off this form.
+// the payer, so members who owe them stay off this form. The amount is the
+// direct debt on the balance summary.
 function peopleYouOwe(data) {
-  return (Array.isArray(data?.iOwe) ? data.iOwe : [])
-    .filter((row) => row?.userId && row.amountCents > 0)
+  return (Array.isArray(data?.directDebts) ? data.directDebts : [])
+    .filter((row) => row?.direction === "iOwe" && row?.userId && row.amountCents > 0)
     .sort((left, right) => (left.username || left.userId).localeCompare(right.username || right.userId));
 }
 
 const memberName = (row) => row?.username || row?.userId || "this member";
+
+// A payment larger than the debt flips it the other way. Settled means no
+// direct debt is left in either direction.
+function directDebtCents(data, userId) {
+  const rows = (Array.isArray(data?.directDebts) ? data.directDebts : [])
+    .filter((row) => row?.userId === userId && Number(row.amountCents) > 0);
+  const debt = rows.find((row) => row.direction === "iOwe")
+    || rows.find((row) => row.direction === "owedToMe");
+  return debt?.amountCents ?? 0;
+}
+
+// The reloaded summary can drop a debt that just flipped. Paying more than the
+// direct debt on the form leaves that difference, so it is not settled.
+function directDebtAfterPayment(summary, member, paidCents) {
+  const recorded = directDebtCents(summary, member?.userId);
+  if (recorded > 0) return recorded;
+  const owed = Number(member?.amountCents) || 0;
+  const paid = Number(paidCents) || 0;
+  if (paid > owed) return paid - owed;
+  return 0;
+}
 
 const loadError = (error) => (
   error?.message === "Failed to fetch"
@@ -49,9 +84,9 @@ export default function SettleUp() {
   const [options, setOptions] = useState([]);
   const [memberId, setMemberId] = useState("");
   const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(todayDateInput);
+  const [date, setDate] = useState(torontoToday);
   const [formMessage, setFormMessage] = useState("");
-  const [saved, setSaved] = useState("");
+  const [result, setResult] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const selected = options.find((row) => row.userId === memberId) || null;
@@ -90,10 +125,10 @@ export default function SettleUp() {
           setStatus("no-household");
           return;
         }
-        const owed = await HouseholdAPI.amountsOwed(current.household.id);
+        const summary = await HouseholdAPI.balanceSummary(current.household.id);
         if (ignore) return;
         setHouseholdId(current.household.id);
-        applyDebts(owed, prefer);
+        applyDebts(summary, prefer);
         setStatus("ready");
       } catch (error) {
         if (ignore) return;
@@ -115,36 +150,55 @@ export default function SettleUp() {
     setMemberId(userId);
     setAmount(row ? centsToInput(row.amountCents) : "");
     setFormMessage("");
-    setSaved("");
   };
 
-  const recordPayment = async (event) => {
-    event.preventDefault();
+  const savePayment = async (paidMember, amountCents) => {
+    setResult(null);
     setFormMessage("");
-    setSaved("");
 
-    if (!selected) {
+    if (!paidMember) {
       setFormMessage("Choose a member.");
       return;
     }
 
+    if (!date || date > torontoToday()) {
+      setFormMessage("Choose today or a past date.");
+      return;
+    }
+
     // The route stores the signed-in user as payerId and only needs the receiver.
-    const amountCents = dollarsToCents(amount);
     setSaving(true);
     try {
       await HouseholdAPI.createSettlement(householdId, {
-        receiverId: selected.userId,
+        receiverId: paidMember.userId,
         amountCents,
         date,
       });
-      const owed = await HouseholdAPI.amountsOwed(householdId);
-      applyDebts(owed, { memberId: "", amount: "" });
-      setSaved("Payment recorded.");
+      const summary = await HouseholdAPI.balanceSummary(householdId);
+      applyDebts(summary, { memberId: "", amount: "" });
+      setResult({
+        username: memberName(paidMember),
+        directDebtCents: directDebtAfterPayment(summary, paidMember, amountCents),
+        netBalanceCents: summary?.netBalanceCents ?? 0,
+      });
     } catch (error) {
       setFormMessage(error?.message || "Could not record payment.");
     } finally {
       setSaving(false);
     }
+  };
+
+  const payWholeBalance = () => {
+    if (!selected || saving) return;
+    const whole = centsToInput(selected.amountCents);
+    setAmount(whole);
+    savePayment(selected, dollarsToCents(whole));
+  };
+
+  const recordPayment = (event) => {
+    event.preventDefault();
+    if (saving) return;
+    savePayment(selected, dollarsToCents(amount));
   };
 
   if (status === "loading") {
@@ -188,6 +242,21 @@ export default function SettleUp() {
 
         <div className="container container-2" data-aos="zoom-in-up">
           <form className="form-container settle-form" onSubmit={recordPayment}>
+            {result ? (
+              <div className="settle-result" role="status">
+                <p>Payment recorded.</p>
+                <p>
+                  <span className="settle-result-label">direct debt</span>
+                  {` ${result.username} ${formatCents(result.directDebtCents)}`}
+                  {result.directDebtCents === 0 ? " settled" : ""}
+                </p>
+                <p>
+                  <span className="settle-result-label">net balance</span>
+                  {` ${formatCents(result.netBalanceCents)}`}
+                </p>
+              </div>
+            ) : null}
+            {formMessage ? <p className="info-box error" role="alert">{formMessage}</p> : null}
             {options.length === 0 ? (
               <p className="household-note">You don't owe anyone right now.</p>
             ) : (
@@ -208,8 +277,6 @@ export default function SettleUp() {
                 </div>
 
                 {direction ? <p className="household-note settle-note">{direction}</p> : null}
-                {saved ? <p className="info-box" role="status">{saved}</p> : null}
-                {formMessage ? <p className="info-box error" role="alert">{formMessage}</p> : null}
 
                 <div className="form-group">
                   <label htmlFor="settle-amount">Amount</label>
@@ -229,10 +296,18 @@ export default function SettleUp() {
                     id="settle-date"
                     type="date"
                     value={date}
-                    onChange={(event) => setDate(event.target.value)}
+                    max={torontoToday()}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setDate(next);
+                      setFormMessage(next && next > torontoToday() ? "Choose today or a past date." : "");
+                    }}
                   />
                 </div>
 
+                <button className="frontend-button settle-whole" type="button" onClick={payWholeBalance} disabled={saving}>
+                  Pay the whole balance
+                </button>
                 <button className="frontend-button" type="submit" disabled={saving}>
                   {saving ? "Saving..." : "Record payment"}
                 </button>
