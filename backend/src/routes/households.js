@@ -790,27 +790,64 @@ async function getSettlements(req, res, next) {
   }
 }
 
-// Saves a payment in the settlements collection (BH2, #84). The payer is the
-// signed-in user, taken from the token and never from the request. Only the basic
-// checks are here, plus two asked for in review: the receiver must be a member of the
-// household and cannot be the payer. The other payment rules are #207 and the
-// one-transaction save is #208.
+function dollars(cents) {
+  return `$${(cents / 100).toFixed(2)}`;
+}
+
+// The most one member may record paying another (BH2, #207): the larger of what the
+// payer directly owes the receiver (after payments and the cycle step) and the
+// suggested payment from the payer to the receiver (OC2, #218). Both are worked out
+// here from the saved expenses and payments, never from anything the browser sends.
+async function maxPaymentCents(household, payerId, receiverId) {
+  const [snap, settlements] = await Promise.all([
+    db().collection("expenses").where("householdId", "==", household.id).get(),
+    loadSettlements(household.id),
+  ]);
+  const expenses = snap.docs.map((doc) => doc.data());
+  const directCents = debtsBetweenMembers(expenses, settlements)
+    .filter((debt) => debt.fromUserId === payerId && debt.toUserId === receiverId)
+    .reduce((sum, debt) => sum + debt.amountCents, 0);
+  const suggestedCents = suggestedPayments(runningBalances(household.memberIds, expenses, settlements))
+    .filter((row) => row.payerId === payerId && row.receiverId === receiverId)
+    .reduce((sum, row) => sum + row.amountCents, 0);
+  return Math.max(directCents, suggestedCents);
+}
+
+// Saves a payment in the settlements collection (BH2, #84, rules in #207).
+// The payer is the signed-in user unless a payerId is sent, and then the signed-in
+// user must be that payer or the receiver. A third member cannot record it.
+// Both people must be in the household and cannot be the same person. The amount is
+// whole cents from 1, the date is a real date that is not in Toronto's future, and the
+// amount is at most the cap from maxPaymentCents. The one-transaction save is #208.
 async function createSettlement(req, res, next) {
   try {
+    const me = req.user.uid;
+    const payerId = req.body?.payerId === undefined
+      ? me
+      : (typeof req.body.payerId === "string" ? req.body.payerId.trim() : "");
     const receiverId = typeof req.body?.receiverId === "string" ? req.body.receiverId.trim() : "";
     const amountCents = req.body?.amountCents;
     const date = req.body?.date === undefined
       ? torontoToday()
       : (typeof req.body.date === "string" ? req.body.date.trim() : "");
 
+    if (!payerId) {
+      throw httpError(400, "Payer is required");
+    }
     if (!receiverId) {
       throw httpError(400, "Receiver is required");
     }
-    if (receiverId === req.user.uid) {
-      throw httpError(400, "You cannot pay yourself");
+    if (!req.household.memberIds.includes(payerId)) {
+      throw httpError(400, "The payer must be a member of this household");
     }
     if (!req.household.memberIds.includes(receiverId)) {
       throw httpError(400, "The receiver must be a member of this household");
+    }
+    if (payerId === receiverId) {
+      throw httpError(400, "You cannot pay yourself");
+    }
+    if (me !== payerId && me !== receiverId) {
+      throw httpError(403, "Only the payer or the receiver can record this payment");
     }
     if (!Number.isSafeInteger(amountCents) || amountCents < 1) {
       throw httpError(400, "Amount must be a whole number of cents greater than zero");
@@ -818,11 +855,22 @@ async function createSettlement(req, res, next) {
     if (!isCalendarDate(date)) {
       throw httpError(400, "Date must be YYYY-MM-DD");
     }
+    if (date > torontoToday()) {
+      throw httpError(400, "The date cannot be in the future");
+    }
+
+    const maxCents = await maxPaymentCents(req.household, payerId, receiverId);
+    if (maxCents === 0) {
+      throw httpError(400, "Nothing is owed from the payer to the receiver, so there is no payment to record");
+    }
+    if (amountCents > maxCents) {
+      throw httpError(400, `The payment cannot be more than ${dollars(maxCents)}, the most that is owed or suggested`);
+    }
 
     const settlement = {
       householdId: req.household.id,
       date,
-      payerId: req.user.uid,
+      payerId,
       receiverId,
       amountCents,
     };

@@ -184,12 +184,10 @@ describe("POST /settlements and GET /amounts-owed (BH2, #84)", () => {
     expect(alex.body.owedToMe).toEqual([{ userId: "sam", username: "Sam", amountCents: 5000 }]);
   });
 
-  it("takes the payer from the token, not from the request", async () => {
-    const saved = await postAs("sam-token", SETTLEMENTS, {
-      payerId: "alex",
-      receiverId: "pat",
-      amountCents: 500,
-    });
+  // The payer is the signed-in member unless a payerId is sent (the rules for that
+  // are in settlementRules.test.js, #207).
+  it("uses the signed-in member as the payer when no payer is sent", async () => {
+    const saved = await postAs("sam-token", SETTLEMENTS, { receiverId: "alex", amountCents: 500 });
 
     expect(saved.status).toBe(201);
     expect(saved.body.payerId).toBe("sam");
@@ -223,13 +221,21 @@ describe("POST /settlements and GET /amounts-owed (BH2, #84)", () => {
   });
 
   it("still saves a payment to another member of the household", async () => {
+    // sam owes pat $50 here, so sam can pay pat
+    seed([{
+      householdId: "houseA",
+      amountCents: 10000,
+      payerId: "pat",
+      shares: [{ userId: "sam", amountCents: 5000 }, { userId: "pat", amountCents: 5000 }],
+    }]);
     const res = await postAs("sam-token", SETTLEMENTS, { receiverId: "pat", amountCents: 500 });
 
     expect(res.status).toBe(201);
     expect(res.body.receiverId).toBe("pat");
   });
 
-  // Only the basic checks are in this task. The payment rules are #207.
+  // Basic checks. The other payment rules (who can record, the cap, the date) are in
+  // settlementRules.test.js (#207).
   it.each([
     ["no receiver", { amountCents: 500 }],
     ["an amount of 0", { receiverId: "alex", amountCents: 0 }],
