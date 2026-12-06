@@ -58,7 +58,7 @@ export default function SettlementHistory() {
       {loading && <p className="muted">Loading settlement history...</p>}
 
       {!loading && error && (
-        <p className="error" role="alert">
+        <p className="info-box error" role="alert">
           {error}
         </p>
       )}
