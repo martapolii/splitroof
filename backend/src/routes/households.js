@@ -205,7 +205,8 @@ async function getCurrentHousehold(req, res, next) {
     const categoryBudgets = budgetStatus(
       expenses,
       budgetSnap.docs.map((doc) => doc.data()),
-      month
+      month,
+      categoriesFor(req.household)
     );
 
     // Recorded payments count in the balance too (#205)
@@ -732,7 +733,8 @@ async function getBudgetProgress(req, res, next) {
       categories: budgetStatus(
         expenseSnap.docs.map((doc) => doc.data()),
         budgetSnap.docs.map((doc) => doc.data()),
-        month
+        month,
+        categoriesFor(req.household)
       ),
     });
   } catch (err) {
