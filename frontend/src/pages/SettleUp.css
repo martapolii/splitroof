@@ -46,6 +46,7 @@
   background-size: 16px 16px;
 }
 
+
 .settle-form input[type="date"]::-webkit-calendar-picker-indicator {
   position: absolute;
   right: 12px;

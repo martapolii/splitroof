@@ -95,6 +95,7 @@ export const BudgetAPI = {
     }),
 };
 
+
 // #228 assistant route (the backend in #230 follows this shape)
 // POST /api/households/:householdId/assistant
 // request: { question: string }
