@@ -249,7 +249,15 @@ export default function SettleUp() {
                 </div>
 
                 {direction ? <p className="household-note settle-note">{direction}</p> : null}
-                {saved ? <p className="info-box" role="status">{saved}</p> : null}
+                {saved ? (
+                  <div className="info-box" role="status">
+                    <p>{saved}</p>
+                    <p>
+                      <Link to="/settlement-history">View Settlement History</Link>{" "}
+                      · <Link to="/suggested-payments">View Suggested Payments</Link>
+                    </p>
+                  </div>
+                ) : null}
                 {formMessage ? <p className="info-box error" role="alert">{formMessage}</p> : null}
                 {confirming ? (
                   <div className="settle-confirm" role="alert">
