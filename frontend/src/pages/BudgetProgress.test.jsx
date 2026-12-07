@@ -9,7 +9,7 @@ jest.mock("aos", () => ({ init: jest.fn() }));
 
 const current = { user: { uid: "alex", username: "Alex" }, household: { id: "houseA", name: "Apartment A" } };
 
-// the route answers with one row for each default category, null limit means no budget
+// The route returns default and custom categories. A null limit means no budget
 const progress = {
   month: "2026-11",
   categories: [
@@ -19,6 +19,7 @@ const progress = {
     { category: "Household", spentCents: 0, limitCents: null, leftCents: null },
     { category: "Entertainment", spentCents: 0, limitCents: null, leftCents: null },
     { category: "Other", spentCents: 0, limitCents: null, leftCents: null },
+    { category: "Pets", spentCents: 9000, limitCents: 10000, leftCents: 1000 },
   ],
 };
 
@@ -38,6 +39,13 @@ test("shows the month and each category from the budget route", async () => {
 
   const rent = screen.getByRole("heading", { name: "Rent" }).closest(".progress-card");
   expect(within(rent).getByText("No budget set. Spent so far: $0.00")).toBeInTheDocument();
+
+  // Custom categories show progress and warnings from the same API response (HA5,#248)
+  const pets = screen.getByRole("heading", { name: "Pets" }).closest(".progress-card");
+  expect(within(pets).getByText("$90.00 spent of $100.00, $10.00 left (90%)")).toBeInTheDocument();
+  expect(within(pets).getByRole("alert")).toHaveTextContent(
+    "Warning: you have used 90% of the Pets budget."
+  );
 });
 
 test("calls the budget route for the user's household", async () => {
