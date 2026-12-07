@@ -192,6 +192,9 @@ export default function Budgets() {
   return (
     <section className="container">
       <h1>Monthly Category Budgets</h1>
+      <p>
+        <Link to="/budget-progress">View Budget Progress</Link>
+      </p>
 
       <div className="field">
         <label htmlFor="budget-month">Month</label>

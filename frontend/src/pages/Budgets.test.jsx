@@ -48,6 +48,11 @@ describe("Budgets page (#86)", () => {
 
     await screen.findByText("Apartment A");
 
+    expect(screen.getByRole("link", { name: "View Budget Progress" })).toHaveAttribute(
+      "href",
+      "/budget-progress"
+    );
+
     for (const category of DEFAULT_CATEGORIES) {
       const matches = await screen.findAllByText(category);
       expect(matches.length).toBeGreaterThanOrEqual(1);
