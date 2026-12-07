@@ -922,12 +922,19 @@ async function askAssistant(req, res, next) {
     const answer = await answerQuestion(question, {
       household: req.household,
       userId: req.user.uid,
+      categories: categoriesFor(req.household),
+      // Read the same way as torontoMonth, so tests can set the date with Date.now
+      today: new Date(Date.now()),
       loadActivity: async () => {
         const [snap, settlements] = await Promise.all([
           db().collection("expenses").where("householdId", "==", householdId).get(),
           loadSettlements(householdId),
         ]);
         return { expenses: snap.docs.map((doc) => doc.data()), settlements };
+      },
+      loadBudgets: async () => {
+        const snap = await db().collection("budgets").where("householdId", "==", householdId).get();
+        return snap.docs.map((doc) => doc.data());
       },
       loadUsernames,
     });

@@ -101,21 +101,13 @@ export const BudgetAPI = {
     }),
 };
 
-// #228 assistant route (the backend in #230 follows this shape)
+// Assistant route (#228, backend in #230)
 // POST /api/households/:householdId/assistant
 // request: { question: string }
 // answer: { answer: string }
 // failure: { error: string }, apiFetch throws it as an Error
-// Until #230 is done the page uses the sample answer. Set this to false to use the real route.
-export const USE_SAMPLE_DATA = true;
-
-const SAMPLE_ANSWER = {
-  answer: "This is a sample answer. The assistant isn't connected yet, so ask again once it is.",
-};
-
 export const AssistantAPI = {
   ask: (householdId, question) => {
-    if (USE_SAMPLE_DATA) return Promise.resolve(SAMPLE_ANSWER);
     return apiFetch(`/api/households/${encodeURIComponent(householdId)}/assistant`, {
       method: "POST",
       body: { question },

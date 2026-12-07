@@ -112,4 +112,4 @@ function budgetPace(spentCents, limitCents, today) {
   };
 }
 
-module.exports = { effectiveLimitCents, categoryBudget, budgetStatus, budgetPace };
+module.exports = { effectiveLimitCents, categoryBudget, budgetStatus, budgetPace, torontoDay };
