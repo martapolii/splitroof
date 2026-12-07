@@ -297,6 +297,10 @@ export default function SettleUp() {
             {result ? (
               <div className="settle-result" role="status">
                 <p>Payment recorded.</p>
+                <p>
+                  <Link to="/settlement-history">View Settlement History</Link>{" "}
+                  · <Link to="/suggested-payments">View Suggested Payments</Link>
+                </p>
                 {result.netBalanceCents !== null ? (
                   <>
                     <p>
