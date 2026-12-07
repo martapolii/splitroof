@@ -173,6 +173,22 @@ export default function SettleUp() {
     setConfirming(null);
   };
 
+  // The server refused the payment because the amounts changed after this page
+  // loaded (#211). Nothing was saved. Show its message and load the new amounts
+  // so the form can be reviewed, and the next submit uses a new request ID.
+  const reloadAfterStale = async (payment, message) => {
+    pending.current = null;
+    const text = message || "Amounts changed. Refresh Settle Up and review the new amounts before saving.";
+    try {
+      const summary = await HouseholdAPI.balanceSummary(householdId);
+      setPayments(paymentsFrom(summary));
+      applyDebts(summary, { memberId: payment.member.userId, amount: "" });
+      setFormMessage(text);
+    } catch {
+      setFormMessage(`${text} Refresh the page to see the new amounts.`);
+    }
+  };
+
   // The payment is already saved once createSettlement succeeds. A failed
   // refresh after that must not look like a failed save, or people might pay twice.
   const savePayment = async (payment) => {
@@ -197,7 +213,11 @@ export default function SettleUp() {
       await HouseholdAPI.createSettlement(householdId, { ...body, requestId: pending.current.requestId });
       pending.current = null;
     } catch (error) {
-      setFormMessage(error?.message || "Could not record payment.");
+      if (error?.code === "STALE_SETTLEMENT") {
+        await reloadAfterStale(payment, error.message);
+      } else {
+        setFormMessage(error?.message || "Could not record payment.");
+      }
       setSaving(false);
       return;
     }
