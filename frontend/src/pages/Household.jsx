@@ -5,13 +5,14 @@ import { HouseholdAPI } from "../api";
 import CreateHouseholdForm from "../components/CreateHouseholdForm";
 import JoinHouseholdForm from "../components/JoinHouseholdForm";
 import InviteCodeSection from "../components/InviteCodeSection";
+import AddCategoryForm from "../components/AddCategoryForm";
 
 export default function Household() {
-  const [householdId, setHouseholdId] = useState("");
+  const [household, setHousehold] = useState(null);
 
   const handleCreated = (result) => {
     if (result?.id) {
-      setHouseholdId(result.id);
+      setHousehold({ id: result.id, canAddCategory: true });
     }
   };
 
@@ -28,7 +29,16 @@ export default function Household() {
       try {
         const data = await HouseholdAPI.current();
         // Keep a household that was just created on this page while this was loading
-        if (!cancelled && data?.household?.id) setHouseholdId((id) => id || data.household.id);
+        if (!cancelled && data?.household?.id) {
+          const { id, adminId } = data.household;
+          const uid = data.user?.uid;
+
+          // Keep the admin check tied to the displayed household and keep any just-created household ( #245 )
+          setHousehold((existing) => existing ?? {
+            id,
+            canAddCategory: Boolean(uid && uid === adminId),
+          });
+        }
       } catch (err) {
         console.error("Could not load the current household:", err);
       }
@@ -48,7 +58,10 @@ export default function Household() {
           <h1>Household</h1>
           <CreateHouseholdForm onCreated={handleCreated} />
           <JoinHouseholdForm />
-          {householdId && <InviteCodeSection householdId={householdId} />}
+          {household && <InviteCodeSection householdId={household.id} />}
+          {household?.canAddCategory && (
+            <AddCategoryForm key={household.id} householdId={household.id} />  
+          )}       
         </div>
       </div>
     </div>

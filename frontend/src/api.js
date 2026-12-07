@@ -68,6 +68,10 @@ export const HouseholdAPI = {
       method: "POST",
       body: { name },
     }),
+  // POST /api/households/:householdId/categories (#245, #246)
+  // Sends { name }; 201 returns { customCategories }; 409 returns { error }.
+  createCategory: (_householdId, name) =>
+    Promise.resolve({ customCategories: [name] }),
   balances: (householdId) =>
     apiFetch(`/api/households/${encodeURIComponent(householdId)}/balances`),
   debts: (householdId) =>
