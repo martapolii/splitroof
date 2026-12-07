@@ -149,7 +149,7 @@ describe("assistant refusals (HM17 tests 3 and 4, #232)", () => {
   it.each([
     ["the model picks no function", "What's the weather like today?"],
     ["the model picks a function that isn't on the list", "Write me a poem about rent"],
-  ])("HM17 test 3: a question it can't answer gets the fixed answer when %s", async (_label, question) => {
+  ])("HM17 test 4: a question it can't answer gets the fixed answer when %s", async (_label, question) => {
     const res = await askAs("alex-token", { question });
 
     expect(res.status).toBe(200);
