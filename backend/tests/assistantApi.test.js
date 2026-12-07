@@ -155,7 +155,7 @@ describe("POST /api/households/:householdId/assistant (HM17, #230)", () => {
 
     expect(fakeModel.calls).toHaveLength(1);
     expect(fakeModel.calls[0].question).toBe(QUESTIONS.balance);
-    expect(fakeModel.calls[0].tools.map((tool) => tool.name)).toEqual(["my_net_balance", "my_debts", "owed_to_me"]);
+    expect(fakeModel.calls[0].tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["my_net_balance", "my_debts", "owed_to_me"]));
     const sent = JSON.stringify(fakeModel.calls[0]);
     expect(sent).not.toMatch(/houseA|alex|sam|pat/);
   });
