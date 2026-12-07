@@ -1565,6 +1565,10 @@ describe("GET /api/households/:householdId/balance-summary (OC1)", () => {
     expect(debts.body.debts).toContainEqual(expect.objectContaining({
       fromUserId: "sam", toUserId: "alex", amountCents: 4500,
     }));
+    // Settle Up sends this back as expectedSuggestedCents (#208).
+    expect(summary.body.suggestedPayments).toEqual([
+      expect.objectContaining({ payerId: "sam", receiverId: "alex", amountCents: 4500 }),
+    ]);
     expect(summary.body.expenses.map(e => e.id)).toEqual(["water", "food", "gas"]);
     expect(summary.body.expenses[0]).toEqual({
       id: "water", date: "2026-11-03", description: "water", amountCents: 3000,
@@ -1607,7 +1611,7 @@ describe("GET /api/households/:householdId/balance-summary (OC1)", () => {
   it("returns an empty summary for a settled member with no activity", async () => {
     const { body } = await get();
     expect(body).toEqual({
-      netBalanceCents: 0, directDebts: [], expenses: [], payments: [],
+      netBalanceCents: 0, directDebts: [], suggestedPayments: [], expenses: [], payments: [],
       breakdown: { expensesPaidCents: 0, mySharesCents: 0, paymentsMadeCents: 0, paymentsReceivedCents: 0 },
     });
   });

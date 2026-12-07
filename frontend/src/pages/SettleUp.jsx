@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import AOS from "aos";
 import "aos/dist/aos.css";
@@ -44,6 +44,11 @@ function torontoToday() {
 function peopleYouOwe(data) {
   return (Array.isArray(data?.directDebts) ? data.directDebts : [])
     .filter((row) => row?.direction === "iOwe" && row?.userId && row.amountCents > 0)
+    .map((row) => ({
+      ...row,
+      suggestedCents: (Array.isArray(data?.suggestedPayments) ? data.suggestedPayments : [])
+        .find((payment) => payment.receiverId === row.userId)?.amountCents || 0,
+    }))
     .sort((left, right) => (left.username || left.userId).localeCompare(right.username || right.userId));
 }
 
@@ -95,6 +100,9 @@ export default function SettleUp() {
   // the payment saved but the refresh after it failed.
   const [result, setResult] = useState(null);
   const [saving, setSaving] = useState(false);
+  // The request ID is kept while the same payment is retried, so a save that
+  // went through but lost its answer isn't saved twice (#208).
+  const pending = useRef(null);
   // The payment waiting for a "Pay" answer after the duplicate check.
   const [confirming, setConfirming] = useState(null);
 
@@ -174,11 +182,20 @@ export default function SettleUp() {
     setSaving(true);
     setConfirming(null);
     try {
-      await HouseholdAPI.createSettlement(householdId, {
+      // The amounts this page showed, so the server can refuse a stale screen (#208).
+      const body = {
         receiverId: payment.member.userId,
         amountCents: payment.amountCents,
         date: payment.date,
-      });
+        expectedDirectCents: payment.member.amountCents,
+        expectedSuggestedCents: payment.member.suggestedCents || 0,
+      };
+      const intent = JSON.stringify(body);
+      if (pending.current?.intent !== intent) {
+        pending.current = { intent, requestId: crypto.randomUUID() };
+      }
+      await HouseholdAPI.createSettlement(householdId, { ...body, requestId: pending.current.requestId });
+      pending.current = null;
     } catch (error) {
       setFormMessage(error?.message || "Could not record payment.");
       setSaving(false);
@@ -358,6 +375,9 @@ export default function SettleUp() {
                 </div>
 
                 {direction ? <p className="household-note settle-note">{direction}</p> : null}
+                {selected && selected.suggestedCents !== selected.amountCents ? (
+                  <p className="household-note">Suggested payment: {formatCents(selected.suggestedCents)}.</p>
+                ) : null}
 
                 <div className="form-group">
                   <label htmlFor="settle-amount">Amount</label>
