@@ -105,9 +105,9 @@ This prevents time zone differences from changing the calendar day selected by t
 
 ### Categories
 
-Use these exact category names. They must match `frontend/src/categories.js`.
+The six default categories are `Rent`, `Utilities`, `Groceries`, `Household`, `Entertainment`, and `Other`.
 
-`Rent`, `Utilities`, `Groceries`, `Household`, `Entertainment`, `Other`
+`GET /api/households/:householdId/categories` returns `{"categories": [...]}` to household members. It lists the six defaults first, followed by the household's saved custom names. Expense and budget requests use the exact listed name after trimming whitespace.
 
 ---
 
@@ -159,7 +159,8 @@ Use these exact category names. They must match `frontend/src/categories.js`.
   "name": "Apartment 4B",
   "adminId": "uid_alex",
   "memberIds": ["uid_alex", "uid_sam"],
-  "inviteCode": "K7NQ2MHW"
+  "inviteCode": "K7NQ2MHW",
+  "customCategories": ["Pets"]
 }
 ```
 
@@ -172,6 +173,7 @@ Use these exact category names. They must match `frontend/src/categories.js`.
 | `memberIds` | array | UIDs of all household members, including the admin |
 | `inviteCode` | string | Unique code used to join the household |
 | `lastSettlementId` | string | Set on a payment save. Concurrent payments in the same household update this document in their transactions. |
+| `customCategories` | array of strings | Optional household-defined category names. A missing field is treated as an empty array. |
 
 ### Validation Rules
 
@@ -219,7 +221,7 @@ Use these exact category names. They must match `frontend/src/categories.js`.
 | `date` | string | Purchase date (`YYYY-MM-DD`) |
 | `payerId` | string | UID of the person who paid |
 | `createdBy` | string | UID of the signed-in member who recorded the expense. Present on new records and may be absent on older ones. |
-| `category` | string | One of the six approved categories |
+| `category` | string | A default category or a custom category saved on this household |
 | `split` | string | `equal` or `custom` |
 | `shares` | array | Individual member shares |
 
@@ -308,7 +310,7 @@ Settle Up posts `requestId`, `expectedDirectCents`, and `expectedSuggestedCents`
 | Field | Type | Description |
 |---|---|---|
 | `householdId` | string | Household document ID |
-| `category` | string | One of the six approved categories |
+| `category` | string | A default category or a custom category saved on this household |
 | `month` | string | Budget month (`YYYY-MM`) |
 | `limitCents` | number | Spending limit in integer cents |
 

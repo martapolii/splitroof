@@ -4,14 +4,15 @@ import { HouseholdAPI } from "../api.js";
 import SettleUp from "./SettleUp.jsx";
 
 jest.mock("../api.js", () => ({
-  HouseholdAPI: { current: jest.fn(), amountsOwed: jest.fn(), createSettlement: jest.fn() },
+  HouseholdAPI: { current: jest.fn(), balanceSummary: jest.fn(), createSettlement: jest.fn() },
 }));
 jest.mock("aos", () => ({ init: jest.fn() }));
 jest.mock("../components/Hero.jsx", () => () => null);
 
 function owed(direct, suggested) {
   return {
-    iOwe: [{ userId: "alex", username: "Alex", amountCents: direct }],
+    directDebts: [{ userId: "alex", username: "Alex", amountCents: direct, direction: "iOwe" }],
+    netBalanceCents: -direct,
     suggestedPayments: [{ payerId: "sam", receiverId: "alex", amountCents: suggested }],
     payments: [],
   };
@@ -19,7 +20,7 @@ function owed(direct, suggested) {
 
 test("retries an uncertain save with its original ID, then starts a new payment from the refreshed amounts", async () => {
   HouseholdAPI.current.mockResolvedValue({ household: { id: "houseA" }, user: { uid: "sam" } });
-  HouseholdAPI.amountsOwed.mockResolvedValueOnce(owed(5000, 6000)).mockResolvedValue(owed(3000, 4000));
+  HouseholdAPI.balanceSummary.mockResolvedValueOnce(owed(5000, 6000)).mockResolvedValue(owed(3000, 4000));
   HouseholdAPI.createSettlement.mockRejectedValueOnce(new Error("Connection lost")).mockResolvedValue({});
   render(<MemoryRouter><SettleUp /></MemoryRouter>);
 

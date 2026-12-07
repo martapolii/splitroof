@@ -205,7 +205,8 @@ async function getCurrentHousehold(req, res, next) {
     const categoryBudgets = budgetStatus(
       expenses,
       budgetSnap.docs.map((doc) => doc.data()),
-      month
+      month,
+      categoriesFor(req.household)
     );
 
     // Recorded payments count in the balance too (#205)
@@ -235,7 +236,25 @@ const RECENT_EXPENSE_LIMIT = 50;
 // Same six names as frontend/src/categories.js and docs/data-model.md.
 const CATEGORIES = ["Rent", "Utilities", "Groceries", "Household", "Entertainment", "Other"];
 
-// Save unique custom categories for the Household Admin ( #246 )
+// The category picker and save routes use the same household list (#247)
+function categoriesFor(household) {
+  return [...CATEGORIES, ...(household.customCategories ?? [])];
+}
+
+function getCategories(req, res) {
+  return res.json({ categories: categoriesFor(req.household) });
+}
+
+function validateCategory(category, household) {
+  if (!category) {
+    throw httpError(400, "Category is required");
+  }
+  if (!categoriesFor(household).includes(category)) {
+    throw httpError(400, "Category is not one of the approved categories");
+  }
+}
+
+// Save unique custom categories for the Household Admin (#246)
 async function addCustomCategory(req, res, next) {
   try {
     const ref = db().collection("households").doc(req.household.id);
@@ -350,12 +369,8 @@ function expenseFromBody(body, household, createdBy) {
   const split = body?.split;
   const amountCents = body?.amountCents;
 
-  if (!category) {
-    throw httpError(400, "Category is required");
-  }
-  if (!CATEGORIES.includes(category)) {
-    throw httpError(400, "Category is not one of the approved categories");
-  }
+  validateCategory(category, household);
+
   if (!description) {
     throw httpError(400, "Description is required");
   }
@@ -620,8 +635,10 @@ async function getBalanceSummary(req, res, next) {
   try {
     const me = req.user.uid;
     const { expenses, settlements, owedToMe, iOwe, payments } = await loadMemberActivity(req.household.id, me);
-    const balance = runningBalances(req.household.memberIds, expenses, settlements)
-      .find(row => row.userId === me);
+    const balances = runningBalances(req.household.memberIds, expenses, settlements);
+    const balance = balances.find(row => row.userId === me);
+    const suggestions = suggestedPayments(balances)
+      .filter(row => row.payerId === me || row.receiverId === me);
     const myExpenses = [];
     let expensesPaidCents = 0;
     let mySharesCents = 0;
@@ -651,7 +668,7 @@ async function getBalanceSummary(req, res, next) {
       paymentsMadeCents: payments.filter(p => p.payerId === me).reduce((sum, p) => sum + p.amountCents, 0),
       paymentsReceivedCents: payments.filter(p => p.receiverId === me).reduce((sum, p) => sum + p.amountCents, 0),
     };
-    return res.json({ netBalanceCents: balance.balanceCents, directDebts, expenses: myExpenses, payments, breakdown });
+    return res.json({ netBalanceCents: balance.balanceCents, directDebts, suggestedPayments: suggestions, expenses: myExpenses, payments, breakdown });
   } catch (err) {
     return next(err);
   }
@@ -660,17 +677,13 @@ async function getBalanceSummary(req, res, next) {
 // "YYYY-MM", and a real calendar month. 2026-13 is not a month.
 const BUDGET_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-function budgetFromBody(body, householdId) {
+function budgetFromBody(body, household) {
   const category = typeof body?.category === "string" ? body.category.trim() : "";
   const month = typeof body?.month === "string" ? body.month.trim() : "";
   const limitCents = body?.limitCents;
 
-  if (!category) {
-    throw httpError(400, "Category is required");
-  }
-  if (!CATEGORIES.includes(category)) {
-    throw httpError(400, "Category is not one of the approved categories");
-  }
+  validateCategory(category, household);
+
   if (!BUDGET_MONTH.test(month)) {
     throw httpError(400, "Month must be YYYY-MM");
   }
@@ -678,7 +691,7 @@ function budgetFromBody(body, householdId) {
     throw httpError(400, "Limit must be a whole number of cents, zero or greater");
   }
 
-  return { householdId, category, month, limitCents };
+  return { householdId: household.id, category, month, limitCents };
 }
 
 // One budget per household, category, and month (docs/data-model.md section 7).
@@ -695,7 +708,7 @@ async function budgetFor(householdId, category, month) {
 // The Household Admin is not required. The household comes from the route.
 async function saveBudget(req, res, next) {
   try {
-    const budget = budgetFromBody(req.body, req.household.id);
+    const budget = budgetFromBody(req.body, req.household);
     const existing = await budgetFor(req.household.id, budget.category, budget.month);
     if (existing) {
       await db().collection("budgets").doc(existing.id).update({ limitCents: budget.limitCents });
@@ -725,7 +738,8 @@ async function getBudgetProgress(req, res, next) {
       categories: budgetStatus(
         expenseSnap.docs.map((doc) => doc.data()),
         budgetSnap.docs.map((doc) => doc.data()),
-        month
+        month,
+        categoriesFor(req.household)
       ),
     });
   } catch (err) {
@@ -932,6 +946,7 @@ router.post("/", createHousehold);
 router.post("/join", joinHousehold);
 router.get("/current", loadCurrentHousehold, requireHouseholdMember, getCurrentHousehold);
 router.get("/:householdId", requireHouseholdMember, getHousehold);
+router.get("/:householdId/categories", requireHouseholdMember, getCategories);
 router.post("/:householdId/categories", requireHouseholdMember, addCustomCategory);
 router.get("/:householdId/members", requireHouseholdMember, getMembers);
 router.get("/:householdId/expenses", requireHouseholdMember, getExpenses);

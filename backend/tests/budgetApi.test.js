@@ -263,4 +263,52 @@ describe("GET /budget-progress (HM14, #64)", () => {
       leftCents: 20000,
     });
   });
+// HM14 test 2 in #64: $180 spent (90%) leaves $20; $200 spent (100%) leaves $0.
+  it("reflects 90% ($180) and 100% ($200) spending against a $200 Groceries budget", async () => {
+    jest.spyOn(Date, "now").mockReturnValue(new Date("2026-11-20T15:00:00Z").getTime());
+    db.docs["budgets/groceries-nov"] = {
+      householdId: "houseA",
+      category: "Groceries",
+      month: "2026-11",
+      limitCents: 20000,
+    };
+    db.docs["expenses/e1"] = {
+      householdId: "houseA",
+      amountCents: 18000,
+      date: "2026-11-10",
+      category: "Groceries",
+      payerId: "sam",
+    };
+
+    const atNinety = await progressAs("sam-token");
+    expect(atNinety.status).toBe(200);
+    expect(groceriesRow(atNinety.body)).toEqual({
+      category: "Groceries",
+      spentCents: 18000,
+      limitCents: 20000,
+      leftCents: 2000,
+    });
+
+    db.docs["expenses/e2"] = {
+      householdId: "houseA",
+      amountCents: 2000,
+      date: "2026-11-12",
+      category: "Groceries",
+      payerId: "alex",
+    };
+
+    const atHundred = await progressAs("sam-token");
+    expect(atHundred.status).toBe(200);
+    expect(groceriesRow(atHundred.body)).toEqual({
+      category: "Groceries",
+      spentCents: 20000,
+      limitCents: 20000,
+      leftCents: 0,
+    });
+  });
+
+  it("rejects a signed-in user who is not in the household", async () => {
+    const res = await progressAs("zed-token");
+    expect(res.status).toBe(403);
+  });
 });

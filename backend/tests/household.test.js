@@ -548,6 +548,95 @@ describe("POST /api/households/:householdId/categories", () => {
   });
 });
 
+// List and use a custom category in expenses and budgets (#247)
+describe("Household categories", () => {
+  const base = "/api/households/houseA";
+  const defaults = ["Rent", "Utilities", "Groceries", "Household", "Entertainment", "Other"];
+
+  beforeEach(() => {
+    seed();
+    authenticate();
+    db.docs["households/houseA"].memberIds.push("pat");
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("returns the defaults to a member of a household with no custom categories", async () => {
+    const result = await request(app)
+      .get(`${base}/categories`)
+      .set("Authorization", "Bearer pat-token");
+
+    expect(result.status).toBe(200);
+    expect(result.body).toEqual({ categories: defaults });
+  });
+
+  it("lists Pets and saves a Pets expense and budget for a regular member", async () => {
+    jest.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-15T17:00:00Z"));
+
+    const added = await request(app)
+      .post(`${base}/categories`)
+      .set("Authorization", "Bearer alex-token")
+      .send({ name: "Pets" });
+    expect(added.status).toBe(201);
+
+    const listed = await request(app)
+      .get(`${base}/categories`)
+      .set("Authorization", "Bearer pat-token");
+    expect(listed.status).toBe(200);
+    expect(listed.body).toEqual({ categories: [...defaults, "Pets"] });
+
+    const otherHousehold = await request(app)
+      .get("/api/households/houseB/categories")
+      .set("Authorization", "Bearer sam-token");
+    expect(otherHousehold.status).toBe(200);
+    expect(otherHousehold.body).toEqual({ categories: defaults });
+
+    const expense = await request(app)
+      .post(`${base}/expenses`)
+      .set("Authorization", "Bearer pat-token")
+      .send({
+        category: "Pets",
+        description: "Pet food",
+        date: "2026-12-10",
+        amountCents: 2400,
+        payerId: "pat",
+        split: "equal",
+        memberIds: ["alex", "pat"],
+      });
+    expect(expense.status).toBe(201);
+    expect(db.docs[`expenses/${expense.body.id}`]).toMatchObject({
+      householdId: "houseA",
+      category: "Pets",
+      amountCents: 2400,
+    });
+
+    const budget = await request(app)
+      .post(`${base}/budgets`)
+      .set("Authorization", "Bearer pat-token")
+      .send({ category: "Pets", month: "2026-12", limitCents: 10000 });
+    expect(budget.status).toBe(201);
+    expect(db.docs[`budgets/${budget.body.id}`]).toMatchObject({
+      householdId: "houseA",
+      category: "Pets",
+      month: "2026-12",
+      limitCents: 10000,
+    });
+
+    const progress = await request(app)
+      .get(`${base}/budget-progress`)
+      .set("Authorization", "Bearer pat-token");
+    expect(progress.status).toBe(200);
+    expect(progress.body.categories).toContainEqual({
+      category: "Pets",
+      spentCents: 2400,
+      limitCents: 10000,
+      leftCents: 7600,
+    });
+  });
+});
+
 describe("GET /api/households/:householdId/members and /expenses", () => {
   beforeEach(() => {
     seed();
@@ -1476,6 +1565,10 @@ describe("GET /api/households/:householdId/balance-summary (OC1)", () => {
     expect(debts.body.debts).toContainEqual(expect.objectContaining({
       fromUserId: "sam", toUserId: "alex", amountCents: 4500,
     }));
+    // Settle Up sends this back as expectedSuggestedCents (#208).
+    expect(summary.body.suggestedPayments).toEqual([
+      expect.objectContaining({ payerId: "sam", receiverId: "alex", amountCents: 4500 }),
+    ]);
     expect(summary.body.expenses.map(e => e.id)).toEqual(["water", "food", "gas"]);
     expect(summary.body.expenses[0]).toEqual({
       id: "water", date: "2026-11-03", description: "water", amountCents: 3000,
@@ -1518,7 +1611,7 @@ describe("GET /api/households/:householdId/balance-summary (OC1)", () => {
   it("returns an empty summary for a settled member with no activity", async () => {
     const { body } = await get();
     expect(body).toEqual({
-      netBalanceCents: 0, directDebts: [], expenses: [], payments: [],
+      netBalanceCents: 0, directDebts: [], suggestedPayments: [], expenses: [], payments: [],
       breakdown: { expensesPaidCents: 0, mySharesCents: 0, paymentsMadeCents: 0, paymentsReceivedCents: 0 },
     });
   });
