@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import AOS from "aos";
 import "aos/dist/aos.css";
@@ -30,6 +30,10 @@ const amountFromSearch = (params) => {
 function peopleYouOwe(data) {
   return (Array.isArray(data?.iOwe) ? data.iOwe : [])
     .filter((row) => row?.userId && row.amountCents > 0)
+    .map(row => ({
+      ...row,
+      suggestedCents: (data.suggestedPayments || []).find(payment => payment.receiverId === row.userId)?.amountCents || 0,
+    }))
     .sort((left, right) => (left.username || left.userId).localeCompare(right.username || right.userId));
 }
 
@@ -66,6 +70,7 @@ export default function SettleUp() {
   const [payerId, setPayerId] = useState("");
   const [formMessage, setFormMessage] = useState("");
   const [saved, setSaved] = useState("");
+  const pending = useRef(null);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
@@ -140,11 +145,19 @@ export default function SettleUp() {
     setSaving(true);
     setConfirming(false);
     try {
-      await HouseholdAPI.createSettlement(householdId, {
+      const payment = {
         receiverId: selected.userId,
         amountCents,
         date,
-      });
+        expectedDirectCents: selected.amountCents,
+        expectedSuggestedCents: selected.suggestedCents,
+      };
+      const intent = JSON.stringify(payment);
+      if (pending.current?.intent !== intent) {
+        pending.current = { intent, requestId: crypto.randomUUID() };
+      }
+      await HouseholdAPI.createSettlement(householdId, { ...payment, requestId: pending.current.requestId });
+      pending.current = null;
       // The payment is already saved. A failed refresh must not look like a failed save.
       const recorded = { payerId, receiverId: selected.userId, amountCents, date };
       try {
@@ -249,6 +262,9 @@ export default function SettleUp() {
                 </div>
 
                 {direction ? <p className="household-note settle-note">{direction}</p> : null}
+                {selected && selected.suggestedCents !== selected.amountCents && (
+                  <p className="household-note">Suggested payment: {formatCents(selected.suggestedCents)}.</p>
+                )}
                 {saved ? <p className="info-box" role="status">{saved}</p> : null}
                 {formMessage ? <p className="info-box error" role="alert">{formMessage}</p> : null}
                 {confirming ? (

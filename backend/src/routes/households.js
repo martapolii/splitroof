@@ -600,8 +600,11 @@ async function loadMemberActivity(householdId, me) {
 
 async function getAmountsOwed(req, res, next) {
   try {
-    const { owedToMe, iOwe, payments } = await loadMemberActivity(req.household.id, req.user.uid);
+    const me = req.user.uid;
+    const { expenses, settlements, owedToMe, iOwe, payments } = await loadMemberActivity(req.household.id, me);
+    const suggestions = suggestedPayments(runningBalances(req.household.memberIds, expenses, settlements));
     return res.json({
+      suggestedPayments: suggestions.filter(row => row.payerId === me || row.receiverId === me),
       owedToMe,
       totalOwedToMeCents: owedToMe.reduce((sum, row) => sum + row.amountCents, 0),
       iOwe,
@@ -794,89 +797,92 @@ function dollars(cents) {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
-// The most one member may record paying another (BH2, #207): the larger of what the
-// payer directly owes the receiver (after payments and the cycle step) and the
-// suggested payment from the payer to the receiver (OC2, #218). Both are worked out
-// here from the saved expenses and payments, never from anything the browser sends.
-async function maxPaymentCents(household, payerId, receiverId) {
-  const [snap, settlements] = await Promise.all([
-    db().collection("expenses").where("householdId", "==", household.id).get(),
-    loadSettlements(household.id),
-  ]);
-  const expenses = snap.docs.map((doc) => doc.data());
-  const directCents = debtsBetweenMembers(expenses, settlements)
-    .filter((debt) => debt.fromUserId === payerId && debt.toUserId === receiverId)
-    .reduce((sum, debt) => sum + debt.amountCents, 0);
-  const suggestedCents = suggestedPayments(runningBalances(household.memberIds, expenses, settlements))
-    .filter((row) => row.payerId === payerId && row.receiverId === receiverId)
-    .reduce((sum, row) => sum + row.amountCents, 0);
-  return Math.max(directCents, suggestedCents);
+// Compare both figures the form loaded, even if the larger one stayed the same.
+function paymentAmounts(memberIds, expenses, settlements, payerId, receiverId) {
+  const direct = debtsBetweenMembers(expenses, settlements)
+    .find(row => row.fromUserId === payerId && row.toUserId === receiverId);
+  const suggested = suggestedPayments(runningBalances(memberIds, expenses, settlements))
+    .find(row => row.payerId === payerId && row.receiverId === receiverId);
+  return { directCents: direct?.amountCents || 0, suggestedCents: suggested?.amountCents || 0 };
 }
 
-// Saves a payment in the settlements collection (BH2, #84, rules in #207).
-// The payer is the signed-in user unless a payerId is sent, and then the signed-in
-// user must be that payer or the receiver. A third member cannot record it.
-// Both people must be in the household and cannot be the same person. The amount is
-// whole cents from 1, the date is a real date that is not in Toronto's future, and the
-// amount is at most the cap from maxPaymentCents. The one-transaction save is #208.
+function validatePayment(payment, me, memberIds) {
+  const { payerId, receiverId, amountCents, date } = payment;
+  if (!memberIds.includes(me)) throw httpError(403, "You are not a member of this household");
+  if (!payerId) throw httpError(400, "Payer is required");
+  if (!receiverId) throw httpError(400, "Receiver is required");
+  if (!memberIds.includes(payerId)) throw httpError(400, "The payer must be a member of this household");
+  if (!memberIds.includes(receiverId)) throw httpError(400, "The receiver must be a member of this household");
+  if (payerId === receiverId) throw httpError(400, "You cannot pay yourself");
+  if (me !== payerId && me !== receiverId) throw httpError(403, "Only the payer or the receiver can record this payment");
+  if (!Number.isSafeInteger(amountCents) || amountCents < 1) {
+    throw httpError(400, "Amount must be a whole number of cents greater than zero");
+  }
+  if (!isCalendarDate(date)) throw httpError(400, "Date must be YYYY-MM-DD");
+  if (date > torontoToday()) throw httpError(400, "The date cannot be in the future");
+}
+
 async function createSettlement(req, res, next) {
   try {
     const me = req.user.uid;
-    const payerId = req.body?.payerId === undefined
-      ? me
-      : (typeof req.body.payerId === "string" ? req.body.payerId.trim() : "");
-    const receiverId = typeof req.body?.receiverId === "string" ? req.body.receiverId.trim() : "";
-    const amountCents = req.body?.amountCents;
-    const date = req.body?.date === undefined
-      ? torontoToday()
-      : (typeof req.body.date === "string" ? req.body.date.trim() : "");
-
-    if (!payerId) {
-      throw httpError(400, "Payer is required");
+    const householdId = req.household.id;
+    const body = req.body || {};
+    const { requestId, expectedDirectCents, expectedSuggestedCents } = body;
+    if (typeof requestId !== "string" || !requestId.trim() || requestId.length > 128) {
+      throw httpError(400, "A payment request ID of up to 128 characters is required");
     }
-    if (!receiverId) {
-      throw httpError(400, "Receiver is required");
+    if (![expectedDirectCents, expectedSuggestedCents].every(n => Number.isSafeInteger(n) && n >= 0)) {
+      throw httpError(400, "The displayed direct and suggested amounts are required in whole cents");
     }
-    if (!req.household.memberIds.includes(payerId)) {
-      throw httpError(400, "The payer must be a member of this household");
-    }
-    if (!req.household.memberIds.includes(receiverId)) {
-      throw httpError(400, "The receiver must be a member of this household");
-    }
-    if (payerId === receiverId) {
-      throw httpError(400, "You cannot pay yourself");
-    }
-    if (me !== payerId && me !== receiverId) {
-      throw httpError(403, "Only the payer or the receiver can record this payment");
-    }
-    if (!Number.isSafeInteger(amountCents) || amountCents < 1) {
-      throw httpError(400, "Amount must be a whole number of cents greater than zero");
-    }
-    if (!isCalendarDate(date)) {
-      throw httpError(400, "Date must be YYYY-MM-DD");
-    }
-    if (date > torontoToday()) {
-      throw httpError(400, "The date cannot be in the future");
-    }
-
-    const maxCents = await maxPaymentCents(req.household, payerId, receiverId);
-    if (maxCents === 0) {
-      throw httpError(400, "Nothing is owed from the payer to the receiver, so there is no payment to record");
-    }
-    if (amountCents > maxCents) {
-      throw httpError(400, `The payment cannot be more than ${dollars(maxCents)}, the most that is owed or suggested`);
-    }
-
-    const settlement = {
-      householdId: req.household.id,
-      date,
-      payerId,
-      receiverId,
-      amountCents,
+    const payment = {
+      householdId,
+      payerId: body.payerId === undefined ? me : (typeof body.payerId === "string" ? body.payerId.trim() : ""),
+      receiverId: typeof body.receiverId === "string" ? body.receiverId.trim() : "",
+      amountCents: body.amountCents,
+      date: body.date === undefined ? torontoToday() : (typeof body.date === "string" ? body.date.trim() : ""),
     };
-    const ref = db().collection("settlements").doc();
-    await ref.set(settlement);
-    return res.status(201).json({ id: ref.id, ...settlement });
+    const store = db();
+    const id = crypto.createHash("sha256").update(JSON.stringify([householdId, me, requestId])).digest("hex");
+    const ref = store.collection("settlements").doc(id);
+    const householdRef = store.collection("households").doc(householdId);
+    const result = await store.runTransaction(async tx => {
+      const household = await tx.get(householdRef);
+      if (!household.exists) throw httpError(404, "Household not found");
+      const { memberIds } = household.data();
+      validatePayment(payment, me, memberIds);
+      const previous = await tx.get(ref);
+      if (previous.exists) {
+        const saved = previous.data();
+        if (saved.payerId !== payment.payerId || saved.receiverId !== payment.receiverId ||
+            saved.amountCents !== payment.amountCents || (body.date !== undefined && saved.date !== payment.date)) {
+          throw httpError(409, "This request ID has already been used for a different payment");
+        }
+        return { status: 201, body: { id, ...saved } };
+      }
+
+      const expenses = await tx.get(store.collection("expenses").where("householdId", "==", householdId));
+      const settlements = await tx.get(store.collection("settlements").where("householdId", "==", householdId));
+      const { directCents, suggestedCents } = paymentAmounts(
+        memberIds, expenses.docs.map(doc => doc.data()), settlements.docs.map(doc => doc.data()),
+        payment.payerId, payment.receiverId
+      );
+      if (directCents !== expectedDirectCents || suggestedCents !== expectedSuggestedCents) {
+        return {
+          status: 409,
+          body: { code: "STALE_SETTLEMENT", error: "Amounts changed. Refresh Settle Up and review the new amounts before saving." },
+        };
+      }
+      const cap = Math.max(directCents, suggestedCents);
+      if (!cap) throw httpError(400, "Nothing is owed from the payer to the receiver, so there is no payment to record");
+      if (payment.amountCents > cap) {
+        throw httpError(400, `The payment cannot be more than ${dollars(cap)}, the most that is owed or suggested`);
+      }
+      // Distinct request IDs must also contend on one document, even on the first payment.
+      tx.update(householdRef, { lastSettlementId: id });
+      tx.set(ref, payment);
+      return { status: 201, body: { id, ...payment } };
+    });
+    return res.status(result.status).json(result.body);
   } catch (err) {
     return next(err);
   }

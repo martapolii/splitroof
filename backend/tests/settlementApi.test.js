@@ -1,3 +1,4 @@
+const { randomUUID } = require("crypto");
 const request = require("supertest");
 
 const mockVerifyIdToken = jest.fn();
@@ -6,45 +7,7 @@ jest.mock("firebase-admin/auth", () => ({
   getAuth: () => ({ verifyIdToken: (...args) => mockVerifyIdToken(...args) }),
 }));
 
-// A small fake Firestore so these tests run without Firebase keys.
-// Documents live in a plain object keyed "collection/id", for example "settlements/gen_1".
-// doc() with no id makes a new id, set() saves a document, and where(...).get()
-// finds every document in that collection whose field matches.
-jest.mock("../src/config/firebase", () => {
-  const docs = {};
-  let sequence = 1;
-  return {
-    docs,
-    collection(name) {
-      return {
-        doc(id) {
-          const docId = id || `gen_${sequence++}`;
-          const key = `${name}/${docId}`;
-          return {
-            id: docId,
-            async get() {
-              const data = docs[key];
-              return { exists: data !== undefined, id: docId, data: () => data };
-            },
-            async set(data) {
-              docs[key] = { ...data };
-            },
-          };
-        },
-        where(field, _op, value) {
-          return {
-            async get() {
-              const found = Object.entries(docs)
-                .filter(([key, data]) => key.startsWith(`${name}/`) && data[field] === value)
-                .map(([key, data]) => ({ id: key.slice(name.length + 1), data: () => data }));
-              return { empty: found.length === 0, docs: found };
-            },
-          };
-        },
-      };
-    },
-  };
-});
+jest.mock("../src/config/firebase", () => require("./helpers/settlementFirestore")());
 
 const app = require("../src/app");
 const db = require("../src/config/firebase");
@@ -96,7 +59,7 @@ function getAs(token, path) {
 }
 
 function postAs(token, path, body) {
-  return request(app).post(path).set("Authorization", `Bearer ${token}`).send(body);
+  return request(app).post(path).set("Authorization", `Bearer ${token}`).send({ requestId: randomUUID(), expectedDirectCents: 5000, expectedSuggestedCents: 5000, ...body });
 }
 
 const OWED = "/api/households/houseA/amounts-owed";
@@ -265,5 +228,63 @@ describe("POST /settlements and GET /amounts-owed (BH2, #84)", () => {
     expect(owed.status).toBe(403);
     expect(saved.status).toBe(403);
     expect(Object.keys(db.docs).filter((key) => key.startsWith("settlements/"))).toEqual([]);
+  });
+});
+
+describe("settlement transactions (#208)", () => {
+  const payment = {
+    requestId: "first-click", receiverId: "alex", amountCents: 2000, date: "2026-11-30",
+    expectedDirectCents: 5000, expectedSuggestedCents: 5000,
+  };
+  const post = body => request(app).post(SETTLEMENTS).set("Authorization", "Bearer sam-token").send(body);
+  const count = () => Object.keys(db.docs).filter(key => key.startsWith("settlements/")).length;
+
+  beforeEach(() => { seed(); authenticate(); });
+
+  it("replays the first result on double submit, and a fresh ID allows a second payment", async () => {
+    const [a, b] = await Promise.all([post(payment), post(payment)]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    expect(a.body).toEqual(b.body);
+    expect(count()).toBe(1);
+    const next = await post({ ...payment, requestId: "second-payment", expectedDirectCents: 3000, expectedSuggestedCents: 3000 });
+    expect(next.status).toBe(201);
+    expect(next.body.id).not.toBe(a.body.id);
+    expect(count()).toBe(2);
+  });
+
+  it("only saves one of two competing $40 payments against a $50 debt", async () => {
+    const responses = await Promise.all(["left", "right"].map(requestId => post({ ...payment, requestId, amountCents: 4000 })));
+    expect(responses.map(r => r.status).sort()).toEqual([201, 409]);
+    expect(responses.find(r => r.status === 409).body.code).toBe("STALE_SETTLEMENT");
+    expect(count()).toBe(1);
+  });
+
+  it("refuses a stale screen even when the partial amount still fits", async () => {
+    const loaded = (await getAs("sam-token", OWED)).body;
+    expect(loaded.iOwe[0].amountCents).toBe(5000);
+    expect(loaded.suggestedPayments).toContainEqual({ payerId: "sam", receiverId: "alex", amountCents: 5000 });
+    db.docs["expenses/later"] = alexPaid100;
+    const result = await post(payment);
+    expect(result.status).toBe(409);
+    expect(result.body.error).toMatch(/amounts changed/i);
+    expect(count()).toBe(0);
+  });
+
+  it("checks both amounts even if the direct debt still matches", async () => {
+    const res = await post({ ...payment, expectedSuggestedCents: 0 });
+    expect(res.status).toBe(409);
+    expect(count()).toBe(0);
+  });
+
+  it("rejects reuse of an ID for a different payment", async () => {
+    expect((await post(payment)).status).toBe(201);
+    expect((await post({ ...payment, amountCents: 1000 })).status).toBe(409);
+    expect(count()).toBe(1);
+  });
+
+  it.each(["requestId", "expectedDirectCents", "expectedSuggestedCents"])("requires %s", async field => {
+    const res = await post({ ...payment, [field]: undefined });
+    expect(res.status).toBe(400);
+    expect(count()).toBe(0);
   });
 });

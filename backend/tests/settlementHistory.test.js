@@ -1,3 +1,4 @@
+const { randomUUID } = require("crypto");
 const request = require("supertest");
 
 const mockVerifyIdToken = jest.fn();
@@ -6,45 +7,7 @@ jest.mock("firebase-admin/auth", () => ({
   getAuth: () => ({ verifyIdToken: (...args) => mockVerifyIdToken(...args) }),
 }));
 
-// A small fake Firestore so these tests run without Firebase keys.
-// Documents live in a plain object keyed "collection/id", for example "settlements/gen_1".
-// doc() with no id makes a new id, set() saves a document, and where(...).get()
-// finds every document in that collection whose field matches.
-jest.mock("../src/config/firebase", () => {
-  const docs = {};
-  let sequence = 1;
-  return {
-    docs,
-    collection(name) {
-      return {
-        doc(id) {
-          const docId = id || `gen_${sequence++}`;
-          const key = `${name}/${docId}`;
-          return {
-            id: docId,
-            async get() {
-              const data = docs[key];
-              return { exists: data !== undefined, id: docId, data: () => data };
-            },
-            async set(data) {
-              docs[key] = { ...data };
-            },
-          };
-        },
-        where(field, _op, value) {
-          return {
-            async get() {
-              const found = Object.entries(docs)
-                .filter(([key, data]) => key.startsWith(`${name}/`) && data[field] === value)
-                .map(([key, data]) => ({ id: key.slice(name.length + 1), data: () => data }));
-              return { empty: found.length === 0, docs: found };
-            },
-          };
-        },
-      };
-    },
-  };
-});
+jest.mock("../src/config/firebase", () => require("./helpers/settlementFirestore")());
 
 const app = require("../src/app");
 const db = require("../src/config/firebase");
@@ -98,7 +61,7 @@ function getAs(token, path) {
 }
 
 function postAs(token, path, body) {
-  return request(app).post(path).set("Authorization", `Bearer ${token}`).send(body);
+  return request(app).post(path).set("Authorization", `Bearer ${token}`).send({ requestId: randomUUID(), expectedDirectCents: 5000, expectedSuggestedCents: 5000, ...body });
 }
 
 const SETTLEMENTS = "/api/households/houseA/settlements";

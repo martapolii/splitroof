@@ -1,3 +1,4 @@
+const { randomUUID } = require("crypto");
 const request = require("supertest");
 
 const mockVerifyIdToken = jest.fn();
@@ -6,43 +7,7 @@ jest.mock("firebase-admin/auth", () => ({
   getAuth: () => ({ verifyIdToken: (...args) => mockVerifyIdToken(...args) }),
 }));
 
-// A small fake Firestore so these tests run without Firebase keys.
-// Documents live in a plain object keyed "collection/id", for example "settlements/gen_1".
-jest.mock("../src/config/firebase", () => {
-  const docs = {};
-  let sequence = 1;
-  return {
-    docs,
-    collection(name) {
-      return {
-        doc(id) {
-          const docId = id || `gen_${sequence++}`;
-          const key = `${name}/${docId}`;
-          return {
-            id: docId,
-            async get() {
-              const data = docs[key];
-              return { exists: data !== undefined, id: docId, data: () => data };
-            },
-            async set(data) {
-              docs[key] = { ...data };
-            },
-          };
-        },
-        where(field, _op, value) {
-          return {
-            async get() {
-              const found = Object.entries(docs)
-                .filter(([key, data]) => key.startsWith(`${name}/`) && data[field] === value)
-                .map(([key, data]) => ({ id: key.slice(name.length + 1), data: () => data }));
-              return { empty: found.length === 0, docs: found };
-            },
-          };
-        },
-      };
-    },
-  };
-});
+jest.mock("../src/config/firebase", () => require("./helpers/settlementFirestore")());
 
 const app = require("../src/app");
 const db = require("../src/config/firebase");
@@ -90,7 +55,7 @@ function postAs(token, body) {
   return request(app)
     .post("/api/households/houseA/settlements")
     .set("Authorization", `Bearer ${token}`)
-    .send(body);
+    .send({ requestId: randomUUID(), expectedDirectCents: 5000, expectedSuggestedCents: 5000, ...body });
 }
 
 function savedPayments() {
@@ -226,7 +191,7 @@ describe("POST /settlements rules (BH2, #207)", () => {
 
     it("accepts today and an earlier day", async () => {
       const today = await postAs("sam-token", { receiverId: "alex", amountCents: 500, date: torontoToday() });
-      const earlier = await postAs("sam-token", { receiverId: "alex", amountCents: 500, date: daysFromToday(-3) });
+      const earlier = await postAs("sam-token", { receiverId: "alex", expectedDirectCents: 4500, expectedSuggestedCents: 4500, amountCents: 500, date: daysFromToday(-3) });
 
       expect(today.status).toBe(201);
       expect(earlier.status).toBe(201);
@@ -248,17 +213,17 @@ describe("POST /settlements rules (BH2, #207)", () => {
     it("counts payments already recorded, so $20 paid leaves $30", async () => {
       expect((await postAs("sam-token", { receiverId: "alex", amountCents: 2000 })).status).toBe(201);
 
-      const tooMuch = await postAs("sam-token", { receiverId: "alex", amountCents: 3001 });
+      const tooMuch = await postAs("sam-token", { receiverId: "alex", expectedDirectCents: 3000, expectedSuggestedCents: 3000, amountCents: 3001 });
       expect(tooMuch.status).toBe(400);
       expect(tooMuch.body.error).toContain("$30.00");
 
-      expect((await postAs("sam-token", { receiverId: "alex", amountCents: 3000 })).status).toBe(201);
+      expect((await postAs("sam-token", { receiverId: "alex", expectedDirectCents: 3000, expectedSuggestedCents: 3000, amountCents: 3000 })).status).toBe(201);
     });
 
     it("refuses a payment when nothing is owed to that member", async () => {
       // sam owes alex, so alex has nothing to pay sam, and sam owes pat nothing
-      const backwards = await postAs("alex-token", { receiverId: "sam", amountCents: 500 });
-      const stranger = await postAs("sam-token", { receiverId: "pat", amountCents: 500 });
+      const backwards = await postAs("alex-token", { receiverId: "sam", expectedDirectCents: 0, expectedSuggestedCents: 0, amountCents: 500 });
+      const stranger = await postAs("sam-token", { receiverId: "pat", expectedDirectCents: 0, expectedSuggestedCents: 0, amountCents: 500 });
 
       expect(backwards.status).toBe(400);
       expect(stranger.status).toBe(400);
@@ -275,7 +240,7 @@ describe("POST /settlements rules (BH2, #207)", () => {
         amountCents: 5000,
       };
 
-      const res = await postAs("sam-token", { receiverId: "alex", amountCents: 1 });
+      const res = await postAs("sam-token", { receiverId: "alex", expectedDirectCents: 0, expectedSuggestedCents: 0, amountCents: 1 });
 
       expect(res.status).toBe(400);
       expect(res.body.error).toContain("Nothing is owed");
@@ -307,11 +272,11 @@ describe("POST /settlements rules (BH2, #207)", () => {
         },
       ]);
 
-      const tooMuch = await postAs("alex-token", { receiverId: "pat", amountCents: 6001 });
+      const tooMuch = await postAs("alex-token", { receiverId: "pat", expectedDirectCents: 1000, expectedSuggestedCents: 6000, amountCents: 6001 });
       expect(tooMuch.status).toBe(400);
       expect(tooMuch.body.error).toContain("$60.00");
 
-      const suggested = await postAs("alex-token", { receiverId: "pat", amountCents: 6000 });
+      const suggested = await postAs("alex-token", { receiverId: "pat", expectedDirectCents: 1000, expectedSuggestedCents: 6000, amountCents: 6000 });
       expect(suggested.status).toBe(201);
       expect(suggested.body).toMatchObject({ payerId: "alex", receiverId: "pat", amountCents: 6000 });
     });
