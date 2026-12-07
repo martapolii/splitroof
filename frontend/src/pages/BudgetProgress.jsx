@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import AOS from "aos";
 import "aos/dist/aos.css";
 import { apiFetch, HouseholdAPI } from "../api.js";
-import { DEFAULT_CATEGORIES } from "../categories.js";
 import CategoryProgress from "../components/CategoryProgress";
 import "./BudgetProgress.css";
 
@@ -71,15 +70,8 @@ export default function BudgetProgress() {
 
   if (!data) return null;
 
-  // One card for every default category, even ones with no budget yet.
-  const rows = DEFAULT_CATEGORIES.map((name) => {
-    const found = (data.categories ?? []).find((c) => c.category === name);
-    return {
-      category: name,
-      limitCents: found?.limitCents ?? 0,
-      spentCents: found?.spentCents ?? 0,
-    };
-  });
+  // The progress API includes every household category, even without a limit (HA5,#248)
+  const rows = data.categories ?? [];
 
   return (
     <PageShell>
