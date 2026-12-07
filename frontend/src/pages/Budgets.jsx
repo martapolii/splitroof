@@ -3,10 +3,14 @@ import { Link } from "react-router-dom";
 import { BudgetAPI, HouseholdAPI } from "../api";
 import { DEFAULT_CATEGORIES } from "../categories";
 
-function currentMonthString() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
+function torontoMonthString(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(now);
+  const year = parts.find((part) => part.type === "year").value;
+  const month = parts.find((part) => part.type === "month").value;
   return `${year}-${month}`;
 }
 
@@ -25,15 +29,35 @@ function centsToInputDollars(limitCents) {
   return (limitCents / 100).toFixed(2);
 }
 
-function formatSavedLimit(limitCents) {
+function effectiveBudgetForMonth(rows, category, month) {
+  let latest = null;
+  for (const b of Array.isArray(rows) ? rows : []) {
+    if (!b || b.category !== category) continue;
+    if (typeof b.month !== "string" || b.month > month) continue;
+    if (!latest || b.month >= latest.month) {
+      latest = b;
+    }
+  }
+  if (!latest || typeof latest.limitCents !== "number" || latest.limitCents <= 0) {
+    return { limitCents: null, carriedOver: false };
+  }
+  return {
+    limitCents: latest.limitCents,
+    carriedOver: latest.month < month,
+  };
+}
+
+function formatSavedLimit(entry) {
+  const limitCents = entry?.limitCents ?? null;
   if (typeof limitCents !== "number" || !Number.isFinite(limitCents) || limitCents <= 0) {
     return "No limit set";
   }
-  return `$${(limitCents / 100).toFixed(2)} / month`;
+  const base = `$${(limitCents / 100).toFixed(2)} / month`;
+  return entry.carriedOver ? `${base} (carried over)` : base;
 }
 
 export default function Budgets() {
-  const [month, setMonth] = useState(currentMonthString);
+  const [month, setMonth] = useState(torontoMonthString);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [household, setHousehold] = useState(null);
@@ -69,21 +93,16 @@ export default function Budgets() {
         const allCategories = [...DEFAULT_CATEGORIES, ...custom.filter((c) => !DEFAULT_CATEGORIES.includes(c))];
         setCategories(allCategories);
 
-        const rows = await BudgetAPI.list(hh.id, month);
+        const rows = await BudgetAPI.list(hh.id);
         if (!active) return;
 
         const nextSaved = {};
         const nextInputs = {};
 
         for (const cat of allCategories) {
-          const match = (Array.isArray(rows) ? rows : []).find(
-            (b) => b.category === cat && b.month === month
-          );
-          const cents = match && typeof match.limitCents === "number" && match.limitCents > 0
-            ? match.limitCents
-            : null;
-          nextSaved[cat] = cents;
-          nextInputs[cat] = centsToInputDollars(cents);
+          const effective = effectiveBudgetForMonth(rows, cat, month);
+          nextSaved[cat] = effective;
+          nextInputs[cat] = centsToInputDollars(effective.limitCents);
         }
 
         setSavedLimits(nextSaved);
@@ -115,6 +134,22 @@ export default function Budgets() {
     }
 
     const limitCents = rawCents ?? 0;
+    const currentCents = savedLimits[category]?.limitCents ?? null;
+
+    if (limitCents === 0) {
+      if (!currentCents) {
+        setRowMessages((prev) => ({
+          ...prev,
+          [category]: { type: "error", text: "Enter a monthly limit greater than $0.00." },
+        }));
+        return;
+      }
+      const confirmed = window.confirm(
+        `Clear the monthly budget limit for ${category} in ${month}?`
+      );
+      if (!confirmed) return;
+    }
+
     setSavingCategory(category);
     setRowMessages((prev) => ({ ...prev, [category]: null }));
 
@@ -129,11 +164,17 @@ export default function Budgets() {
           ? saved.limitCents
           : null;
 
-      setSavedLimits((prev) => ({ ...prev, [category]: effectiveCents }));
+      setSavedLimits((prev) => ({
+        ...prev,
+        [category]: { limitCents: effectiveCents, carriedOver: false },
+      }));
       setInputs((prev) => ({ ...prev, [category]: centsToInputDollars(effectiveCents) }));
       setRowMessages((prev) => ({
         ...prev,
-        [category]: { type: "success", text: "Saved" },
+        [category]: {
+          type: "success",
+          text: effectiveCents ? "Saved" : "Limit cleared",
+        },
       }));
     } catch (err) {
       setRowMessages((prev) => ({
@@ -151,6 +192,9 @@ export default function Budgets() {
   return (
     <section className="container">
       <h1>Monthly Category Budgets</h1>
+      <p>
+        <Link to="/budget-progress">View Budget Progress</Link>
+      </p>
 
       <div className="field">
         <label htmlFor="budget-month">Month</label>
@@ -165,7 +209,7 @@ export default function Budgets() {
       {loading && <p className="muted">Loading budgets...</p>}
 
       {!loading && error && (
-        <p className="error" role="alert">
+        <p className="info-box error" role="alert">
           {error}
         </p>
       )}
@@ -183,7 +227,7 @@ export default function Budgets() {
 
           <ul>
             {categories.map((category) => {
-              const savedCents = savedLimits[category] ?? null;
+              const savedEntry = savedLimits[category] ?? { limitCents: null, carriedOver: false };
               const isSaving = savingCategory === category;
               const msg = rowMessages[category];
 
@@ -192,7 +236,7 @@ export default function Budgets() {
                   <div>
                     <strong>{category}</strong> —{" "}
                     <span data-testid={`saved-limit-${category}`}>
-                      {formatSavedLimit(savedCents)}
+                      {formatSavedLimit(savedEntry)}
                     </span>
                   </div>
 

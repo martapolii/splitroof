@@ -114,3 +114,15 @@ test("shows an empty message when no budgets are set for the month", async () =>
   const budgetSection = await screen.findByRole("region", { name: "Budget status" });
   expect(within(budgetSection).getByText("No budgets set for this month.")).toBeInTheDocument();
 });
+
+// #225: link to Budgets from the dashboard shortcuts
+test("links to Budgets from dashboard shortcuts", async () => {
+  HouseholdAPI.current.mockResolvedValue({ ...household, spentCents: 0, balanceCents: 0 });
+  render(<Dashboard />, { wrapper: MemoryRouter });
+
+  const shortcuts = await screen.findByRole("navigation", { name: "Dashboard shortcuts" });
+  expect(within(shortcuts).getByRole("link", { name: "Budgets" })).toHaveAttribute(
+    "href",
+    "/budgets"
+  );
+});

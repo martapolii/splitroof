@@ -4,7 +4,7 @@ import AOS from "aos";
 import "aos/dist/aos.css";
 import { HouseholdAPI } from "../api.js";
 import Hero from "../components/Hero.jsx";
-import { dollarsToCents, formatCents, sanitizeMoney, todayDateInput } from "../utils/expenseSplit.js";
+import { dollarsToCents, formatCents, sanitizeMoney } from "../utils/expenseSplit.js";
 import "./SettleUp.css";
 
 // Suggested Payments (#221) can open /settle?member=<userId>&amount=20
@@ -25,15 +25,40 @@ const amountFromSearch = (params) => {
   return "";
 };
 
+// Today's date in Toronto. The browser's own zone would already be tomorrow
+// on an evening payment, and the settlement route uses this same zone.
+function torontoToday() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type) => parts.find((item) => item.type === type).value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
 // People the signed-in user can pay. The settlement route records that user as
-// the payer, so members who owe them stay off this form.
+// the payer, so members who owe them stay off this form. The amount is the
+// direct debt on the balance summary.
 function peopleYouOwe(data) {
-  return (Array.isArray(data?.iOwe) ? data.iOwe : [])
-    .filter((row) => row?.userId && row.amountCents > 0)
+  return (Array.isArray(data?.directDebts) ? data.directDebts : [])
+    .filter((row) => row?.direction === "iOwe" && row?.userId && row.amountCents > 0)
     .sort((left, right) => (left.username || left.userId).localeCompare(right.username || right.userId));
 }
 
 const memberName = (row) => row?.username || row?.userId || "this member";
+
+// The direct debt with one member, straight from the server. A payment larger
+// than the debt flips it, and the backend already does that. No debt in either
+// direction means settled, even when circular debts cancel out.
+function directDebtWith(data, userId) {
+  const rows = (Array.isArray(data?.directDebts) ? data.directDebts : [])
+    .filter((row) => row?.userId === userId && Number(row.amountCents) > 0);
+  return rows.find((row) => row.direction === "iOwe")
+    || rows.find((row) => row.direction === "owedToMe")
+    || null;
+}
 
 // Same payer, receiver, amount, and date as a payment already saved (#209).
 function alreadyRecorded(payments, payment) {
@@ -45,7 +70,8 @@ function alreadyRecorded(payments, payment) {
   );
 }
 
-const paymentsFrom = (owed) => (Array.isArray(owed?.payments) ? owed.payments : []);
+// The balance summary returns the signed-in user's payments too.
+const paymentsFrom = (summary) => (Array.isArray(summary?.payments) ? summary.payments : []);
 
 const loadError = (error) => (
   error?.message === "Failed to fetch"
@@ -61,13 +87,16 @@ export default function SettleUp() {
   const [options, setOptions] = useState([]);
   const [memberId, setMemberId] = useState("");
   const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(todayDateInput);
+  const [date, setDate] = useState(torontoToday);
   const [payments, setPayments] = useState([]);
   const [payerId, setPayerId] = useState("");
   const [formMessage, setFormMessage] = useState("");
-  const [saved, setSaved] = useState("");
+  // null, or { username, debt, netBalanceCents }. netBalanceCents is null when
+  // the payment saved but the refresh after it failed.
+  const [result, setResult] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  // The payment waiting for a "Pay" answer after the duplicate check.
+  const [confirming, setConfirming] = useState(null);
 
   const selected = options.find((row) => row.userId === memberId) || null;
 
@@ -105,12 +134,12 @@ export default function SettleUp() {
           setStatus("no-household");
           return;
         }
-        const owed = await HouseholdAPI.amountsOwed(current.household.id);
+        const summary = await HouseholdAPI.balanceSummary(current.household.id);
         if (ignore) return;
         setHouseholdId(current.household.id);
         setPayerId(current.user?.uid || "");
-        setPayments(paymentsFrom(owed));
-        applyDebts(owed, prefer);
+        setPayments(paymentsFrom(summary));
+        applyDebts(summary, prefer);
         setStatus("ready");
       } catch (error) {
         if (ignore) return;
@@ -132,60 +161,96 @@ export default function SettleUp() {
     setMemberId(userId);
     setAmount(row ? centsToInput(row.amountCents) : "");
     setFormMessage("");
-    setSaved("");
-    setConfirming(false);
+    setResult(null);
+    setConfirming(null);
   };
 
-  const savePayment = async (amountCents) => {
+  // The payment is already saved once createSettlement succeeds. A failed
+  // refresh after that must not look like a failed save, or people might pay twice.
+  const savePayment = async (payment) => {
+    // Clear the old result and error so they don't sit next to a new one.
+    setResult(null);
+    setFormMessage("");
     setSaving(true);
-    setConfirming(false);
+    setConfirming(null);
     try {
       await HouseholdAPI.createSettlement(householdId, {
-        receiverId: selected.userId,
-        amountCents,
-        date,
+        receiverId: payment.member.userId,
+        amountCents: payment.amountCents,
+        date: payment.date,
       });
-      // The payment is already saved. A failed refresh must not look like a failed save.
-      const recorded = { payerId, receiverId: selected.userId, amountCents, date };
-      try {
-        const owed = await HouseholdAPI.amountsOwed(householdId);
-        setPayments(paymentsFrom(owed));
-        applyDebts(owed, { memberId: "", amount: "" });
-      } catch {
-        setPayments((current) => [...current, recorded]);
-      }
-      setSaved("Payment recorded.");
     } catch (error) {
       setFormMessage(error?.message || "Could not record payment.");
-    } finally {
       setSaving(false);
+      return;
     }
+
+    const name = memberName(payment.member);
+    try {
+      const summary = await HouseholdAPI.balanceSummary(householdId);
+      setPayments(paymentsFrom(summary));
+      applyDebts(summary, { memberId: "", amount: "" });
+      setResult({
+        username: name,
+        debt: directDebtWith(summary, payment.member.userId),
+        netBalanceCents: summary?.netBalanceCents ?? 0,
+      });
+    } catch {
+      // Remember the payment so the duplicate check still sees it.
+      setPayments((current) => [...current, {
+        payerId,
+        receiverId: payment.member.userId,
+        amountCents: payment.amountCents,
+        date: payment.date,
+      }]);
+      setResult({ username: name, debt: null, netBalanceCents: null });
+    }
+    setSaving(false);
   };
 
-  const recordPayment = async (event) => {
-    event.preventDefault();
+  // Every save goes through here: Record payment and Pay the whole balance.
+  const submitPayment = async (member, amountCents) => {
+    setResult(null);
     setFormMessage("");
-    setSaved("");
+    setConfirming(null);
 
-    if (!selected) {
+    if (!member) {
       setFormMessage("Choose a member.");
       return;
     }
 
+    if (!date || date > torontoToday()) {
+      setFormMessage("Choose today or a past date.");
+      return;
+    }
+
     // The route stores the signed-in user as payerId and only needs the receiver.
-    const amountCents = dollarsToCents(amount);
+    const payment = { member, amountCents, date };
     const duplicate = alreadyRecorded(payments, {
       payerId,
-      receiverId: selected.userId,
+      receiverId: member.userId,
       amountCents,
       date,
     });
     if (duplicate) {
-      setConfirming(true);
+      setConfirming(payment);
       return;
     }
 
-    await savePayment(amountCents);
+    await savePayment(payment);
+  };
+
+  const payWholeBalance = () => {
+    if (!selected || saving) return;
+    const whole = centsToInput(selected.amountCents);
+    setAmount(whole);
+    submitPayment(selected, dollarsToCents(whole));
+  };
+
+  const recordPayment = (event) => {
+    event.preventDefault();
+    if (saving) return;
+    submitPayment(selected, dollarsToCents(amount));
   };
 
   if (status === "loading") {
@@ -229,6 +294,50 @@ export default function SettleUp() {
 
         <div className="container container-2" data-aos="zoom-in-up">
           <form className="form-container settle-form" onSubmit={recordPayment}>
+            {result ? (
+              <div className="settle-result" role="status">
+                <p>Payment recorded.</p>
+                <p>
+                  <Link to="/settlement-history">View Settlement History</Link>{" "}
+                  · <Link to="/suggested-payments">View Suggested Payments</Link>
+                </p>
+                {result.netBalanceCents !== null ? (
+                  <>
+                    <p>
+                      <span className="settle-result-label">direct debt</span>
+                      {result.debt?.direction === "owedToMe"
+                        ? ` ${result.username} owes you ${formatCents(result.debt.amountCents)}`
+                        : ` ${result.username} ${formatCents(result.debt?.amountCents ?? 0)}${result.debt ? "" : " settled"}`}
+                    </p>
+                    <p>
+                      <span className="settle-result-label">net balance</span>
+                      {` ${formatCents(result.netBalanceCents)}`}
+                    </p>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+            {formMessage ? <p className="info-box error" role="alert">{formMessage}</p> : null}
+            {confirming ? (
+              <div className="settle-confirm" role="alert">
+                <p>
+                  {`A payment from you to ${memberName(confirming.member)} for ${formatCents(confirming.amountCents)} on ${confirming.date} is already recorded. You can check Settlement History first.`}
+                </p>
+                <div className="settle-confirm-actions">
+                  <button
+                    type="button"
+                    className="frontend-button"
+                    disabled={saving}
+                    onClick={() => savePayment(confirming)}
+                  >
+                    {saving ? "Saving..." : "Pay"}
+                  </button>
+                  <button type="button" className="frontend-button" onClick={() => setConfirming(null)}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : null}
             {options.length === 0 ? (
               <p className="household-note">You don't owe anyone right now.</p>
             ) : (
@@ -249,36 +358,6 @@ export default function SettleUp() {
                 </div>
 
                 {direction ? <p className="household-note settle-note">{direction}</p> : null}
-                {saved ? (
-                  <div className="info-box" role="status">
-                    <p>{saved}</p>
-                    <p>
-                      <Link to="/settlement-history">View Settlement History</Link>{" "}
-                      · <Link to="/suggested-payments">View Suggested Payments</Link>
-                    </p>
-                  </div>
-                ) : null}
-                {formMessage ? <p className="info-box error" role="alert">{formMessage}</p> : null}
-                {confirming ? (
-                  <div className="settle-confirm" role="alert">
-                    <p>
-                      {`A payment from you to ${memberName(selected)} for ${formatCents(dollarsToCents(amount))} on ${date} is already recorded. You can check Settlement History first.`}
-                    </p>
-                    <div className="settle-confirm-actions">
-                      <button
-                        type="button"
-                        className="frontend-button"
-                        disabled={saving}
-                        onClick={() => savePayment(dollarsToCents(amount))}
-                      >
-                        {saving ? "Saving..." : "Pay"}
-                      </button>
-                      <button type="button" className="frontend-button" onClick={() => setConfirming(false)}>
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
 
                 <div className="form-group">
                   <label htmlFor="settle-amount">Amount</label>
@@ -289,7 +368,7 @@ export default function SettleUp() {
                     value={amount}
                     onChange={(event) => {
                       setAmount(sanitizeMoney(event.target.value));
-                      setConfirming(false);
+                      setConfirming(null);
                     }}
                     autoComplete="off"
                   />
@@ -301,13 +380,19 @@ export default function SettleUp() {
                     id="settle-date"
                     type="date"
                     value={date}
+                    max={torontoToday()}
                     onChange={(event) => {
-                      setDate(event.target.value);
-                      setConfirming(false);
+                      const next = event.target.value;
+                      setDate(next);
+                      setConfirming(null);
+                      setFormMessage(next && next > torontoToday() ? "Choose today or a past date." : "");
                     }}
                   />
                 </div>
 
+                <button className="frontend-button settle-whole" type="button" onClick={payWholeBalance} disabled={saving}>
+                  Pay the whole balance
+                </button>
                 <button className="frontend-button" type="submit" disabled={saving}>
                   {saving ? "Saving..." : "Record payment"}
                 </button>

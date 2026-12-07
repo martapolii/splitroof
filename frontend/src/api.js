@@ -72,6 +72,9 @@ export const HouseholdAPI = {
   // Who the signed-in user owes, and who owes them (BH2, #84).
   amountsOwed: (householdId) =>
     apiFetch(`/api/households/${encodeURIComponent(householdId)}/amounts-owed`),
+  // Direct debts, the net balance, and the signed-in user's payments (#205, #216).
+  balanceSummary: (householdId) =>
+    apiFetch(`/api/households/${encodeURIComponent(householdId)}/balance-summary`),
   // Record a payment. The API takes the payer from the signed-in user.
   createSettlement: (householdId, body) =>
     apiFetch(`/api/households/${encodeURIComponent(householdId)}/settlements`, {
