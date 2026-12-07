@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch, HouseholdAPI } from "../api.js";
 import { auth } from "../firebase.js";
-import { DEFAULT_CATEGORIES } from "../categories.js";
 import {
   dollarsToCents,
   formatCents,
@@ -43,6 +42,7 @@ function memberLabels(members) {
 export default function ExpenseForm({ onSaved }) { // #68: added { onSaved }
   const [householdId, setHouseholdId] = useState("");
   const [members, setMembers] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [amount, setAmount] = useState("");
@@ -75,6 +75,11 @@ export default function ExpenseForm({ onSaved }) { // #68: added { onSaved }
           setLoading(false);
           return;
         }
+
+        // Load both default and custom categories for this household (HA5, #248)
+        const { categories: names } = await HouseholdAPI.categories(household.id);
+        if (cancelled) return;
+        setCategories(names);
 
         const uid = auth?.currentUser?.uid;
         setHouseholdId(household.id);
@@ -355,7 +360,7 @@ export default function ExpenseForm({ onSaved }) { // #68: added { onSaved }
           }}
         >
           <option value="">Select a category</option>
-          {DEFAULT_CATEGORIES.map((name) => (
+          {categories.map((name) => (
             <option key={name} value={name}>
               {name}
             </option>

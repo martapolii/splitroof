@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { BudgetAPI, HouseholdAPI } from "../api";
-import { DEFAULT_CATEGORIES } from "../categories";
 
 function currentMonthString() {
   const now = new Date();
@@ -37,7 +36,7 @@ export default function Budgets() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [household, setHousehold] = useState(null);
-  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [categories, setCategories] = useState([]);
   const [savedLimits, setSavedLimits] = useState({});
   const [inputs, setInputs] = useState({});
   const [savingCategory, setSavingCategory] = useState("");
@@ -57,6 +56,7 @@ export default function Budgets() {
 
         if (!currentData?.household?.id) {
           setHousehold(null);
+          setCategories([]);
           setSavedLimits({});
           setInputs({});
           return;
@@ -65,15 +65,17 @@ export default function Budgets() {
         const hh = currentData.household;
         setHousehold(hh);
 
-        const custom = Array.isArray(hh.customCategories) ? hh.customCategories : [];
-        const allCategories = [...DEFAULT_CATEGORIES, ...custom.filter((c) => !DEFAULT_CATEGORIES.includes(c))];
+        // #248: Use the household's full category list, including categories with no limit (HA5,#248)
+        const [{ categories: allCategories }, rows] = await Promise.all([
+          HouseholdAPI.categories(hh.id),
+          BudgetAPI.list(hh.id, month),
+        ]);
+        if (!active) return;
         setCategories(allCategories);
 
-        const rows = await BudgetAPI.list(hh.id, month);
-        if (!active) return;
-
-        const nextSaved = {};
-        const nextInputs = {};
+        // Custom category names can match built-in object properties
+        const nextSaved = Object.create(null);
+        const nextInputs = Object.create(null);
 
         for (const cat of allCategories) {
           const match = (Array.isArray(rows) ? rows : []).find(
@@ -185,7 +187,8 @@ export default function Budgets() {
             {categories.map((category) => {
               const savedCents = savedLimits[category] ?? null;
               const isSaving = savingCategory === category;
-              const msg = rowMessages[category];
+              const msg = Object.hasOwn(rowMessages, category) ? rowMessages[category] : null;
+              const inputId = `limit-${encodeURIComponent(category)}`;
 
               return (
                 <li key={category}>
@@ -197,9 +200,9 @@ export default function Budgets() {
                   </div>
 
                   <div>
-                    <label htmlFor={`limit-${category}`}>Monthly limit ($)</label>
+                    <label htmlFor={inputId}>Monthly limit ($)</label>
                     <input
-                      id={`limit-${category}`}
+                      id={inputId}
                       type="number"
                       min="0"
                       step="0.01"

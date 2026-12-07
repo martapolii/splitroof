@@ -59,6 +59,9 @@ function signUpError(error) {
 
 export const HouseholdAPI = {
   current: () => apiFetch("/api/households/current"),
+    // Load the household's default and custom category names from #247 (HA5,#248)
+  categories: (householdId) =>
+    apiFetch(`/api/households/${encodeURIComponent(householdId)}/categories`),
   owedToMe: (householdId) => apiFetch(`/api/households/${householdId}/owed-to-me`),
   create: (name) =>
     apiFetch("/api/households", {
