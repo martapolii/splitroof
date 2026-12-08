@@ -16,7 +16,7 @@ const HERO = {
   eyebrow: "Settle Up",
   fixedLine: "Settle Up",
   label: "Settle Up",
-  subtext: "Record a payment to someone you owe. A partial amount is fine.",
+  subtext: "Record a payment you made, or one someone paid you. A partial amount is fine.",
   sectionLabel: "Settle Up",
 };
 
@@ -48,19 +48,30 @@ function torontoToday() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-// People the signed-in user can pay. The settlement route records that user as
-// the payer, so members who owe them stay off this form. The amount is the
-// direct debt on the balance summary.
-function peopleYouOwe(data) {
+// Members the signed-in user can settle with (#212): people they owe, where they
+// are the payer, and people who owe them, where they record a payment they
+// received. The route lets either side of a payment record it. The amount is
+// the direct debt on the balance summary, and the suggested amount is the one
+// for the same payer and receiver.
+function settleOptions(data, me) {
+  const suggested = Array.isArray(data?.suggestedPayments) ? data.suggestedPayments : [];
   return (Array.isArray(data?.directDebts) ? data.directDebts : [])
-    .filter((row) => row?.direction === "iOwe" && row?.userId && row.amountCents > 0)
-    .map((row) => ({
-      ...row,
-      suggestedCents: (Array.isArray(data?.suggestedPayments) ? data.suggestedPayments : [])
-        .find((payment) => payment.receiverId === row.userId)?.amountCents || 0,
-    }))
+    .filter((row) => (row?.direction === "iOwe" || row?.direction === "owedToMe")
+      && row?.userId && row.amountCents > 0)
+    .map((row) => {
+      const match = suggested.find((payment) => (row.direction === "iOwe"
+        ? payment.receiverId === row.userId && (!me || payment.payerId === me)
+        : payment.payerId === row.userId && (!me || payment.receiverId === me)));
+      return { ...row, suggestedCents: match?.amountCents || 0 };
+    })
     .sort((left, right) => (left.username || left.userId).localeCompare(right.username || right.userId));
 }
+
+// Who pays whom. "owedToMe" means the member owes the signed-in user, so the
+// member is the payer and the signed-in user records the payment they received.
+const partiesFor = (member, me) => (member.direction === "owedToMe"
+  ? { payerId: member.userId, receiverId: me }
+  : { payerId: me, receiverId: member.userId });
 
 const memberName = (row) => row?.username || row?.userId || "this member";
 
@@ -104,7 +115,8 @@ export default function SettleUp() {
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(torontoToday);
   const [payments, setPayments] = useState([]);
-  const [payerId, setPayerId] = useState("");
+  // The signed-in user's ID.
+  const [myId, setMyId] = useState("");
   const [formMessage, setFormMessage] = useState("");
   // null, or { username, debt, netBalanceCents }. netBalanceCents is null when
   // the payment saved but the refresh after it failed.
@@ -118,8 +130,8 @@ export default function SettleUp() {
 
   const selected = options.find((row) => row.userId === memberId) || null;
 
-  const applyDebts = (data, prefer) => {
-    const next = peopleYouOwe(data);
+  const applyDebts = (data, prefer, me = myId) => {
+    const next = settleOptions(data, me);
     const requested = next.find((row) => row.userId === prefer.memberId);
     const chosen = requested || next.find((row) => row.userId === memberId) || next[0] || null;
     setOptions(next);
@@ -155,9 +167,9 @@ export default function SettleUp() {
         const summary = await HouseholdAPI.balanceSummary(current.household.id);
         if (ignore) return;
         setHouseholdId(current.household.id);
-        setPayerId(current.user?.uid || "");
+        setMyId(current.user?.uid || "");
         setPayments(paymentsFrom(summary));
-        applyDebts(summary, prefer);
+        applyDebts(summary, prefer, current.user?.uid || "");
         setStatus("ready");
       } catch (error) {
         if (ignore) return;
@@ -209,8 +221,11 @@ export default function SettleUp() {
     setConfirming(null);
     try {
       // The amounts this page showed, so the server can refuse a stale screen (#208).
+      // A payment someone made to the signed-in user names that member as the payer.
+      const parties = partiesFor(payment.member, myId);
       const body = {
-        receiverId: payment.member.userId,
+        ...(payment.member.direction === "owedToMe" ? { payerId: parties.payerId } : {}),
+        receiverId: parties.receiverId,
         amountCents: payment.amountCents,
         date: payment.date,
         expectedDirectCents: payment.member.amountCents,
@@ -245,8 +260,7 @@ export default function SettleUp() {
     } catch {
       // Remember the payment so the duplicate check still sees it.
       setPayments((current) => [...current, {
-        payerId,
-        receiverId: payment.member.userId,
+        ...partiesFor(payment.member, myId),
         amountCents: payment.amountCents,
         date: payment.date,
       }]);
@@ -271,11 +285,9 @@ export default function SettleUp() {
       return;
     }
 
-    // The route stores the signed-in user as payerId and only needs the receiver.
     const payment = { member, amountCents, date };
     const duplicate = alreadyRecorded(payments, {
-      payerId,
-      receiverId: member.userId,
+      ...partiesFor(member, myId),
       amountCents,
       date,
     });
@@ -324,8 +336,11 @@ export default function SettleUp() {
     );
   }
 
+  const receiving = selected?.direction === "owedToMe";
   const direction = selected
-    ? `You owe ${memberName(selected)} ${formatCents(selected.amountCents)}.`
+    ? (receiving
+      ? `${memberName(selected)} owes you ${formatCents(selected.amountCents)}. Record it here when they pay you.`
+      : `You owe ${memberName(selected)} ${formatCents(selected.amountCents)}.`)
     : "";
 
   return (
@@ -365,7 +380,9 @@ export default function SettleUp() {
             {confirming ? (
               <div className="settle-confirm" role="alert">
                 <p>
-                  {`A payment from you to ${memberName(confirming.member)} for ${formatCents(confirming.amountCents)} on ${confirming.date} is already recorded. You can check Settlement History first.`}
+                  {`A payment from ${confirming.member.direction === "owedToMe"
+                    ? `${memberName(confirming.member)} to you`
+                    : `you to ${memberName(confirming.member)}`} for ${formatCents(confirming.amountCents)} on ${confirming.date} is already recorded. You can check Settlement History first.`}
                 </p>
                 <div className="settle-confirm-actions">
                   <button
@@ -383,7 +400,10 @@ export default function SettleUp() {
               </div>
             ) : null}
             {options.length === 0 ? (
-              <p className="household-note">You don't owe anyone right now.</p>
+              <>
+                <p className="household-note">You don't owe anyone right now.</p>
+                <p className="household-note">Nobody owes you right now.</p>
+              </>
             ) : (
               <>
                 <div className="form-group">
@@ -395,7 +415,9 @@ export default function SettleUp() {
                   >
                     {options.map((row) => (
                       <option key={row.userId} value={row.userId}>
-                        {`${memberName(row)}: you owe ${formatCents(row.amountCents)}`}
+                        {row.direction === "owedToMe"
+                          ? `${memberName(row)}: owes you ${formatCents(row.amountCents)}`
+                          : `${memberName(row)}: you owe ${formatCents(row.amountCents)}`}
                       </option>
                     ))}
                   </select>
@@ -438,7 +460,7 @@ export default function SettleUp() {
                 </div>
 
                 <button className="frontend-button settle-whole" type="button" onClick={payWholeBalance} disabled={saving}>
-                  Pay the whole balance
+                  {receiving ? "Record the whole balance" : "Pay the whole balance"}
                 </button>
                 <button className="frontend-button" type="submit" disabled={saving}>
                   {saving ? "Saving..." : "Record payment"}
