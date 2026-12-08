@@ -1,14 +1,22 @@
+/* #187: same text style as the menu links, with a subtle border */
 .logout-btn {
   padding: 6px 14px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
   background: transparent;
   color: inherit;
   cursor: pointer;
-  font: inherit;
-  min-width: 75px;
+  font-family: var(--main-font);
+  font-size: 13px;
+  font-weight: 300;
+  letter-spacing: 1px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: border-color 0.2s, background-color 0.2s;
 }
 
 .logout-btn:hover {
-  opacity: 0.8;
+  border-color: currentColor;
+  background: rgba(255, 255, 255, 0.08);
 }
