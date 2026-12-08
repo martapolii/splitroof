@@ -65,11 +65,23 @@
   text-transform: uppercase;
 }
 
-.owed-table thead th:last-child,
+.owed-table thead th:not(:first-child),
 .owed-table tbody td,
 .owed-table tfoot td {
   text-align: right;
+}
+
+.owed-table thead th:last-child,
+.owed-table tbody td:last-child,
+.owed-table tfoot td:last-child {
   padding-right: 0;
+}
+
+/* #212: the Settle Up link next to each member */
+.owed-table .owed-action .frontend-button {
+  padding: 6px 14px;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 .owed-table tfoot th,
