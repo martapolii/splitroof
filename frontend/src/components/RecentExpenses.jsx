@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
 import "./RecentExpenses.css";
-
-function formatMoney(cents) {
-  return `$${(Number(cents) / 100).toFixed(2)}`;
-}
+import { formatMoney } from "../utils/formatMoney.js";
 
 // refreshKey: when this number changes, the list reloads.
 export default function RecentExpenses({ householdId, refreshKey = 0 }) {

@@ -1,0 +1,20 @@
+/* #187: the question and the answer sit in the shared .panel from index.css */
+
+.assistant-form .form-group {
+  margin-bottom: 16px;
+}
+
+.assistant-loading {
+  margin: 16px 0 0;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.panel .info-box.assistant-error {
+  margin: 16px 0 0;
+}
+
+.assistant-answer p {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--ink);
+}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react"; // #227
 import { MemoryRouter } from "react-router-dom";
 import Dashboard from "./Dashboard";
 import { HouseholdAPI } from "../api.js";
@@ -77,4 +77,52 @@ test("shows the report by member and by category", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: "By member" }));
   expect(await screen.findByRole("button", { name: "Sam" })).toBeInTheDocument();
+});
+
+// #227: dashboard budget status cards ($120, $180, and $200 of $200) and empty state
+test("shows budget status for categories with a limit and hides unbudgeted ones", async () => {
+  HouseholdAPI.current.mockResolvedValue({
+    ...household,
+    spentCents: 50000,
+    balanceCents: 0,
+    budgetStatus: [
+      { category: "Groceries", limitCents: 20000, spentCents: 12000 },
+      { category: "Utilities", limitCents: 20000, spentCents: 18000 },
+      { category: "Entertainment", limitCents: 20000, spentCents: 20000 },
+      { category: "Other", limitCents: 0, spentCents: 2500 },
+    ],
+  });
+  render(<Dashboard />, { wrapper: MemoryRouter });
+
+  const budgetSection = await screen.findByRole("region", { name: "Budget status" });
+  expect(within(budgetSection).getByRole("heading", { name: "Budget status" })).toBeInTheDocument();
+  expect(within(budgetSection).getByText("Groceries")).toBeInTheDocument();
+  expect(within(budgetSection).getByText("Utilities")).toBeInTheDocument();
+  expect(within(budgetSection).getByText("Entertainment")).toBeInTheDocument();
+  expect(within(budgetSection).queryByText("Other")).not.toBeInTheDocument();
+});
+
+// #227: empty message when API omits budgetStatus or returns an empty array
+test("shows an empty message when no budgets are set for the month", async () => {
+  HouseholdAPI.current.mockResolvedValue({
+    ...household,
+    spentCents: 0,
+    balanceCents: 0,
+  });
+  render(<Dashboard />, { wrapper: MemoryRouter });
+
+  const budgetSection = await screen.findByRole("region", { name: "Budget status" });
+  expect(within(budgetSection).getByText("No budgets set for this month.")).toBeInTheDocument();
+});
+
+// #225: link to Budgets from the dashboard shortcuts
+test("links to Budgets from dashboard shortcuts", async () => {
+  HouseholdAPI.current.mockResolvedValue({ ...household, spentCents: 0, balanceCents: 0 });
+  render(<Dashboard />, { wrapper: MemoryRouter });
+
+  const shortcuts = await screen.findByRole("navigation", { name: "Dashboard shortcuts" });
+  expect(within(shortcuts).getByRole("link", { name: "Budgets" })).toHaveAttribute(
+    "href",
+    "/budgets"
+  );
 });

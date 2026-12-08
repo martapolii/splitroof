@@ -4,12 +4,23 @@ import 'aos/dist/aos.css';
 import { HouseholdAPI } from '../api.js';
 import './Dashboard.css';
 import Hero from '../components/Hero.jsx';
+import DashboardBudgetStatus from '../components/DashboardBudgetStatus.jsx'; // #227
+import NoHouseholdPanel from '../components/NoHouseholdPanel.jsx';
 import { Link } from 'react-router-dom';
 
 const roundMoney = (value) => Math.round((Number(value) || 0) * 100) / 100;
 
 const formatMoney = (value) =>
   new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(value || 0);
+
+const HERO = {
+  phrases: ['Split the rent', 'Shared bills', 'Fair shares', 'Your dashboard'],
+  eyebrow: 'Dashboard',
+  fixedLine: 'Dashboard',
+  label: 'Dashboard',
+  subtext: 'Household spending and balances, on one dashboard.',
+  sectionLabel: 'Dashboard',
+};
 
 const SIZE = 180;
 const STROKE = 22;
@@ -105,6 +116,7 @@ const toChartData = (data = {}) => {
     spent: dollars(data.spentCents),
     balance: dollars(data.balanceCents),
     currentUser: memberName(members, data.user?.uid) || data.user?.username || '',
+    budgetStatus: Array.isArray(data.budgetStatus) ? data.budgetStatus : [], // #227
   };
 };
 
@@ -126,15 +138,16 @@ const buildRings = (slices, total) => {
 };
 
 const DonutChart = ({ slices, total, centerAmount, centerDisplay, centerLabel, heading, label }) => {
-  const [filled, setFilled] = useState(false);
   const signature = `${total}:${slices.map((slice) => `${slice.id}:${slice.value}`).join('|')}`;
+  // The ring fills in for the data it was drawn with; new data starts empty again
+  const [filledFor, setFilledFor] = useState(null);
+  const filled = filledFor === signature;
   const rings = buildRings(slices, total);
 
   useEffect(() => {
-    setFilled(false);
     let innerId = 0;
     const outerId = window.requestAnimationFrame(() => {
-      innerId = window.requestAnimationFrame(() => setFilled(true));
+      innerId = window.requestAnimationFrame(() => setFilledFor(signature));
     });
     return () => {
       window.cancelAnimationFrame(outerId);
@@ -190,23 +203,23 @@ const prefersReducedMotion = () => (
 );
 
 const MemberCategories = ({ open, memberId, categories }) => {
-  const [present, setPresent] = useState(false);
+  // expanded: the rows have slid in; lingering: keep the rows while they slide out after closing
   const [expanded, setExpanded] = useState(false);
-  const presentRef = useRef(false);
+  const [lingering, setLingering] = useState(false);
+  const reduceMotion = prefersReducedMotion();
+  const present = open || (lingering && !reduceMotion);
+  const isOpen = open && (expanded || reduceMotion);
 
   useLayoutEffect(() => {
     if (open) {
-      presentRef.current = true;
-      setPresent(true);
-      if (prefersReducedMotion()) {
-        setExpanded(true);
-        return undefined;
-      }
+      if (prefersReducedMotion()) return undefined;
 
-      setExpanded(false);
       let innerId = 0;
       const outerId = window.requestAnimationFrame(() => {
-        innerId = window.requestAnimationFrame(() => setExpanded(true));
+        innerId = window.requestAnimationFrame(() => {
+          setExpanded(true);
+          setLingering(true);
+        });
       });
       return () => {
         window.cancelAnimationFrame(outerId);
@@ -214,17 +227,11 @@ const MemberCategories = ({ open, memberId, categories }) => {
       };
     }
 
-    setExpanded(false);
-    if (!presentRef.current) return undefined;
-    if (prefersReducedMotion()) {
-      presentRef.current = false;
-      setPresent(false);
-      return undefined;
-    }
+    if (prefersReducedMotion()) return undefined;
 
     const timeoutId = window.setTimeout(() => {
-      presentRef.current = false;
-      setPresent(false);
+      setLingering(false);
+      setExpanded(false);
     }, CATEGORY_DROP_MS);
     return () => window.clearTimeout(timeoutId);
   }, [open]);
@@ -233,7 +240,7 @@ const MemberCategories = ({ open, memberId, categories }) => {
 
   return categories.map((category) => (
     <tr
-      className={`category-row${expanded ? ' is-open' : ''}`}
+      className={`category-row${isOpen ? ' is-open' : ''}`}
       key={`${memberId}-${category.category}`}
     >
       <th scope="row">
@@ -256,6 +263,7 @@ const HouseholdDashboard = ({
   balance = 0,
   hasHousehold = false,
   currentUser = '',
+  budgetStatus = [], // #227
 }) => {
   const [openMember, setOpenMember] = useState('');
   const [view, setView] = useState('member');
@@ -361,19 +369,12 @@ const HouseholdDashboard = ({
   const balanceNote = 'Create or join a household to see your balance.';
 
   return (
-    <div className="App">
-      <div className="App-body dashboard">
+    <div>
+      <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
         <div className="container" data-aos="zoom-in-up">
 
-          <Hero
-            phrases={['Split the rent', 'Shared bills', 'Fair shares', 'Your dashboard']}
-            eyebrow="Dashboard"
-            fixedLine="Dashboard"
-            label="Dashboard"
-            subtext="Household spending and balances, on one dashboard."
-            sectionLabel="Dashboard"
-          />
+          <Hero {...HERO} />
 
           {/* Link to the Iteration 1 screens from the dashboard (#140) */}
           <nav className="household-actions flex gap-10" aria-label="Dashboard shortcuts">
@@ -381,9 +382,11 @@ const HouseholdDashboard = ({
             <Link className="frontend-button" to="/balances">Balances</Link>
             <Link className="frontend-button" to="/owed">Who Owes Me</Link>
             <Link className="frontend-button" to="/household">Household</Link>
+            <Link className="frontend-button" to="/budgets">Budgets</Link>
+            <Link className="frontend-button" to="/assistant">Assistant</Link> {/* #228 */}
           </nav>
 
-          <section className="household-dashboard-shell" ref={shellRef} aria-label="Household monthly spending and your balance">
+          <section ref={shellRef} aria-label="Household monthly spending and your balance">
             <div className="household-dashboard flex gap-20" ref={contentRef}>
               <div className="dashboard-chart flex">
                 <DonutChart
@@ -528,6 +531,8 @@ const HouseholdDashboard = ({
               </div>
             </div>
           </section>
+
+          <DashboardBudgetStatus budgets={budgetStatus} /> {/* #227 */}
         </div>
       </div>
     </div>
@@ -538,6 +543,11 @@ export default function Dashboard() {
   const [status, setStatus] = useState('loading');
   const [message, setMessage] = useState('');
   const [chart, setChart] = useState(null);
+
+  // HouseholdDashboard starts AOS itself; the no-household view needs it for its data-aos boxes
+  useEffect(() => {
+    if (status === 'no-household') AOS.init();
+  }, [status]);
 
   useEffect(() => {
     let ignore = false;
@@ -585,13 +595,17 @@ export default function Dashboard() {
   // Prompt users without a household to create or join one (#140)
   if (status === 'no-household') {
     return (
-      <section className="container" aria-labelledby="household-setup-heading">
-        <h1 id="household-setup-heading">Set up your household</h1>
-        <p>Create a household or join an existing one using an invite code.</p>
-        <Link className="frontend-button" to="/household">
-          Create or Join a Household
-        </Link>
-      </section>
+      <div>
+        <div className="App-body">
+          <div className="dotted-bg" aria-hidden="true" />
+          <div className="container" data-aos="zoom-in-up">
+            <Hero {...HERO} />
+          </div>
+          <div className="container container-2" data-aos="zoom-in-up">
+            <NoHouseholdPanel linkText="Create or Join a Household" />
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -603,6 +617,7 @@ export default function Dashboard() {
       balance={chart.balance}
       hasHousehold={chart.hasHousehold}
       currentUser={chart.currentUser}
+      budgetStatus={chart.budgetStatus} // #227
     />
   );
 }

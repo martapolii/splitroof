@@ -26,7 +26,10 @@ export async function apiFetch(path, options = {}) {
   const data = await res.json().catch(() => null);
 
   if (!res.ok) {
-    throw new Error(data?.error || data?.message || `Request failed (${res.status})`);
+    const error = new Error(data?.error || data?.message || `Request failed (${res.status})`);
+    error.status = res.status;
+    error.code = data?.code;
+    throw error;
   }
   return data;
 }
@@ -69,6 +72,47 @@ export const HouseholdAPI = {
     apiFetch(`/api/households/${encodeURIComponent(householdId)}/balances`),
   debts: (householdId) =>
     apiFetch(`/api/households/${encodeURIComponent(householdId)}/debts`),
+  // Who the signed-in user owes, and who owes them (BH2, #84).
+  amountsOwed: (householdId) =>
+    apiFetch(`/api/households/${encodeURIComponent(householdId)}/amounts-owed`),
+  // Direct debts, the net balance, and the signed-in user's payments (#205, #216).
+  balanceSummary: (householdId) =>
+    apiFetch(`/api/households/${encodeURIComponent(householdId)}/balance-summary`),
+  // Record a payment. The API takes the payer from the signed-in user.
+  createSettlement: (householdId, body) =>
+    apiFetch(`/api/households/${encodeURIComponent(householdId)}/settlements`, {
+      method: "POST",
+      body,
+    }),
+    // Household settlement history (BH3,#113 /#114).
+  settlements: (householdId) =>
+    apiFetch(`/api/households/${encodeURIComponent(householdId)}/settlements`),
+};
+
+export const BudgetAPI = {
+  list: (householdId, month) => {
+    const query = month ? `?month=${encodeURIComponent(month)}` : "";
+    return apiFetch(`/api/households/${encodeURIComponent(householdId)}/budgets${query}`);
+  },
+  save: (householdId, { category, month, limitCents }) =>
+    apiFetch(`/api/households/${encodeURIComponent(householdId)}/budgets`, {
+      method: "POST",
+      body: { category, month, limitCents },
+    }),
+};
+
+// Assistant route (#228, backend in #230)
+// POST /api/households/:householdId/assistant
+// request: { question: string }
+// answer: { answer: string }
+// failure: { error: string }, apiFetch throws it as an Error
+export const AssistantAPI = {
+  ask: (householdId, question) => {
+    return apiFetch(`/api/households/${encodeURIComponent(householdId)}/assistant`, {
+      method: "POST",
+      body: { question },
+    });
+  },
 };
 
 export const AuthAPI = {

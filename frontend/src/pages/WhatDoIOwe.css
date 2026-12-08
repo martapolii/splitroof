@@ -1,0 +1,71 @@
+/* #187: the cards use the shared .panel look from index.css */
+
+.owe-card .owe-label {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.owe-amount {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.owe-amount.owe {
+  color: var(--red);
+}
+
+.owe-amount.owed {
+  color: var(--green);
+}
+
+.owe-debts {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.owe-debt-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.owe-debt-row:last-child {
+  border-bottom: none;
+}
+
+.owe-debt-row strong {
+  font-weight: 400;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.owe-breakdown-total {
+  border-top: 1px solid rgba(255, 255, 255, 0.35);
+  margin-top: 4px;
+  padding-top: 14px;
+}
+
+.owe-actions {
+  margin-top: 16px;
+}
+
+.owe-settled {
+  margin: 0 0 24px;
+  font-weight: 400;
+  color: var(--green);
+}
+
+.owe-error {
+  margin: 0;
+  color: var(--red);
+}

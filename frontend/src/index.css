@@ -36,10 +36,12 @@ html {
 	min-height: 100dvh;
 }
 
+/* #187: the root stays at 10px (so 1rem = 10px), but text that doesn't
+   set its own size starts at 16px instead of 10px */
 body {
 	margin: 0;
 	padding: 0;
-	font-size: 10px;
+	font-size: 16px;
 	min-height: 100%;
 	min-height: 100dvh;
 }
@@ -130,10 +132,6 @@ body::before {
   gap: 20px;
 }
 
-.gap-40 {
-  gap: 40px;
-}
-
 .container {
   max-width: 90%;
   width: 1500px;
@@ -149,28 +147,9 @@ body::before {
   flex-wrap: wrap;
 }
 
-.justify-center {
-  justify-content: center;
-}
-
 img {
   max-width: 100%;
   height: auto;
-}
-
-.img-container {
-  position: relative;
-  overflow: hidden;
-}
-
-.img-container img,
-.img-container video {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  width: 100%;
-  object-fit: cover;
 }
 
 @keyframes gradient {
@@ -230,11 +209,6 @@ body::after {
   z-index: 1;
 }
 
-.user-title {
-  text-align: center;
-  margin-bottom: 20px;
-}
-
 ul {
   padding: 0;
   margin: 0;
@@ -276,12 +250,6 @@ p, li {
   letter-spacing: normal;
 }
 
-.text-small {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-}
-
 .info-box {
   font-size: 14px;
   line-height: 1.4;
@@ -296,11 +264,7 @@ p, li {
   width: 1500px;
   max-width: 90%;
   margin: 0 auto;
-  padding: 140px 0 60px;
-}
-
-.muted {
-  color: var(--grey);
+  padding: 110px 0 60px;
 }
 
 a {
@@ -313,33 +277,7 @@ a:hover {
   color: var(--blue);
 }
 
-.col {
-  flex: 1;
-}
-
-.col-100 {
-  flex: 0 0 100%;
-}
-
-
 /* Form Styles */
-.login-form h2 {
-  margin: 0 0 20px;
-}
-
-.login-form .logout-content {
-  justify-content: center;
-  text-align: center;
-}
-
-.login-form p {
-  flex: 0 0 100%
-}
-
-.login-form form {
-  flex: 1;
-}
-
 .signup-form .frontend-button, .login-form .frontend-button {
   flex: 1;
   width: 100%;
@@ -354,18 +292,6 @@ a:hover {
   background-color: rgba(255, 255, 255, 0.1);
   border-radius: var(--border-radius-20);
   padding: 40px;
-}
-
-.signup-form, .login-form, .logout-form {
-  padding-top: 200px;
-}
-
-.form-container h2 {
-  text-align: center;
-}
-
-.create-household-section {
-  margin-bottom: 20px;
 }
 
 label {
@@ -392,8 +318,10 @@ input, select {
   flex: 1;
 }
 
+/* #187: placeholders are lighter than typed text, so an empty box doesn't look filled in */
 input::placeholder {
-  color: var(--white);
+  color: rgba(255, 255, 255, 0.5);
+  opacity: 1;
 }
 
 input[type="number"]::-webkit-outer-spin-button,
@@ -421,7 +349,7 @@ select:focus {
   color: white;
   border: none;
   border-radius: 5px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 300;
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -434,24 +362,196 @@ select:focus {
   background-color: rgba(0, 0, 0, 0.5);
 }
 
+/* #187: button variants, used together with .frontend-button
+   e.g. className="frontend-button button-primary" */
+.frontend-button.button-primary {
+  background-color: var(--white);
+  color: #161616;
+  font-weight: 400;
+}
+
+.frontend-button.button-primary:hover {
+  background-color: rgba(255, 255, 255, 0.85);
+}
+
+.frontend-button.button-secondary {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+
+.frontend-button.button-secondary:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px var(--white);
+}
+
+.frontend-button.button-danger {
+  background-color: var(--red);
+}
+
+.frontend-button.button-danger:hover {
+  background-color: #c72e69;
+}
+
+.frontend-button.button-small {
+  padding: 8px 12px;
+}
+
+.frontend-button:disabled,
+.frontend-button:disabled:hover {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.frontend-button:focus-visible {
+  outline: 2px solid var(--white);
+  outline-offset: 2px;
+}
+
+/* #187: shared card look (same as .owed-panel on Who Owes Me) */
+.panel {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: var(--border-radius-20);
+  padding: 24px 32px 32px;
+}
+
+.panel + .panel {
+  margin-top: 24px;
+}
+
+.panel > h2 {
+  margin: 0 0 20px;
+  font-size: 20px;
+}
+
+/* #187: shared table look. Add class "num" to a th or td that holds a number
+   or money, so it lines up on the right */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--white);
+}
+
+.data-table caption {
+  caption-side: top;
+  margin-bottom: 12px;
+  text-align: left;
+  font-size: 14px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.data-table th,
+.data-table td {
+  padding: 12px 16px 12px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  text-align: left;
+  font-size: 16px;
+  font-weight: 300;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+.data-table thead th {
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  border-bottom-color: rgba(255, 255, 255, 0.35);
+}
+
+.data-table th:last-child,
+.data-table td:last-child {
+  padding-right: 0;
+}
+
+.data-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.data-table tfoot th,
+.data-table tfoot td {
+  border-bottom: none;
+  padding-top: 14px;
+}
+
+/* Wrap a wide table in this so it scrolls inside the panel on a phone
+   instead of making the whole page scroll sideways */
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+/* #187: money that goes up or down. Put the amount without a sign inside,
+   the class adds the + or the -. Add "no-sign" when the text already has one */
+.amount-positive {
+  color: var(--green);
+}
+
+.amount-negative {
+  color: var(--red);
+}
+
+.amount-positive:not(.no-sign)::before {
+  content: "+";
+}
+
+.amount-negative:not(.no-sign)::before {
+  content: "-";
+}
+
+/* #187: every page inside the app lines up the same way.
+   main.page already leaves room for the fixed header, so .App-body adds no
+   gap of its own (this also beats the 768px .App-body rule below), the Hero
+   row uses the whole page width, and the narrow column starts at the same
+   left edge as the Hero */
+.page .App-body {
+  padding: 0;
+}
+
+.page > .container,
+.page .App-body > .container {
+  width: 100%;
+  max-width: none;
+}
+
+.page .container.container-2 {
+  width: 650px;
+  max-width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* The household name over a page's panels */
+.household-label {
+  margin: 0 0 16px;
+  font-size: 14px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* Short text in a panel, like an empty state */
+.panel-note {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.panel .info-box.error {
+  margin: 0 0 16px;
+}
+
 @media (max-width: 768px) {
   .App-body {
     padding: 200px 0 60px;
   }
 
-  .col {
-    flex: 0 0 100%;
-  }
-
-  .body-specs .col-1 {
-    order: 2;
-  }
-
-  .col-2 {
-    order: 1;
-  }
-
   .form-container {
+    padding: 20px;
+  }
+
+  .panel {
     padding: 20px;
   }
 }

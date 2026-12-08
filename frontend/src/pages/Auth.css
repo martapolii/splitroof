@@ -1,0 +1,56 @@
+/* #187: Log in and Sign Up pages (they have no header, so the name sits above the form) */
+
+.App-body.login-form,
+.App-body.signup-form {
+  padding-top: 96px;
+}
+
+.auth-brand {
+  margin-bottom: 28px;
+  text-align: center;
+}
+
+.auth-logo {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 300;
+  letter-spacing: 4px;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.auth-tagline {
+  margin: 10px 0 0;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.form-container .auth-title {
+  margin: 0 0 28px;
+  font-size: 28px;
+  text-align: center;
+}
+
+.auth-column .frontend-button {
+  font-size: 16px;
+  padding: 14px;
+}
+
+.auth-switch {
+  margin: 20px 0 0;
+  text-align: center;
+}
+
+.auth-switch a {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+@media (max-width: 768px) {
+  .App-body.login-form,
+  .App-body.signup-form {
+    padding-top: 56px;
+  }
+
+  .auth-logo {
+    font-size: 32px;
+  }
+}

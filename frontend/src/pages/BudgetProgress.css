@@ -1,0 +1,40 @@
+/* #187: the page sits in the shared .panel from index.css */
+
+.budget-progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-bottom: 20px;
+}
+
+.budget-progress-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.budget-month-code {
+  margin: 0;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.progress-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.budget-progress-page .progress-card h3 {
+  margin: 0 0 12px;
+}
+
+.budget-progress-page .progress-card p {
+  margin: 8px 0 0;
+}
+
+.budget-error {
+  margin: 0;
+  color: var(--red);
+}
