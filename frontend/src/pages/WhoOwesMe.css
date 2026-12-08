@@ -1,12 +1,3 @@
-.page .App-body.owed {
-  padding: 0;
-}
-
-.page .App-body.owed .container:not(.container-2) {
-  width: 100%;
-  max-width: none;
-}
-
 .owed-panel {
   background: rgba(255, 255, 255, 0.1);
   border-radius: var(--border-radius-20);

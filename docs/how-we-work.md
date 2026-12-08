@@ -4,6 +4,8 @@ Hey guys, this is the step by step for one task, from finding it on the board to
 
 The board is here: https://github.com/users/martapolii/projects/6
 
+The screenshots are from Iteration 2, so the tab names look a little different now (Iteration 3 instead of Iteration 2).
+
 ## The short version
 
 1. Open the board. It opens on **Ready to start**. Take your task with the lowest **Step**, P0 first
@@ -14,7 +16,7 @@ The board is here: https://github.com/users/martapolii/projects/6
 6. Push your branch and open a pull request with **base: dev**, and pick a reviewer under **Reviewers**
 7. Link your task in the **Development** box of the pull request. The task moves to **In review** by itself
 8. Wait for the checks to go green and for the review. Fix any comments on the same branch
-9. Once it's approved I merge it into dev. Then put your real hours in **Actual hours** and click **Close issue**
+9. Once it's approved I merge it into dev. The task closes by itself as long as it's linked in **Development** or the description says `Closes #N`. Then put your real hours in **Actual hours**
 10. Look at the task's **Unblocks** line and tell those owners in the group chat
 
 ## Why we do it this way
@@ -41,15 +43,15 @@ The board is here: https://github.com/users/martapolii/projects/6
 
 ## Part 1. Find your task
 
-1. Open the board. It opens on the **Ready to start** tab (1). These are Iteration 2 tasks where nothing they need is still open, so you can start them right now
+1. Open the board. It opens on the **Ready to start** tab (1). These are Iteration 3 tasks where nothing they need is still open, so you can start them right now
 2. Find your name under Assignees. If you have more than one, take the one with the lowest **Step**, and P0 before P1 and P2 (2)
 
    ![The Ready to start tab with the Priority and Step columns](guide_images/01_board_ready.png)
 
-3. To see all your own tasks, click **My Iteration 2 tasks** (1). **Needs first** (2) says which tasks have to be closed before yours can start, and **Unblocks** says which tasks are waiting on yours. **Task estimate (hours)** and **Actual hours** (3) are your hours
+3. To see all your own tasks, click **My Iteration 3 tasks** (1). **Needs first** (2) says which tasks have to be closed before yours can start, and **Unblocks** says which tasks are waiting on yours. **Task estimate (hours)** and **Actual hours** (3) are your hours
 4. The rules for Status, Priority, Step and the dates are in the board's readme. Click the panel icon at the top right (4) to open it
 
-   ![My Iteration 2 tasks with Needs first, Unblocks and the hours columns](guide_images/02_board_mine.png)
+   ![My Iteration 3 tasks with Needs first, Unblocks and the hours columns](guide_images/02_board_mine.png)
 
 ## Part 2. Read the task
 
@@ -71,7 +73,7 @@ If a detail isn't in the task or the story, ask me before you guess.
 
 ## Part 3. Start the task
 
-1. Check the estimate. Every task already has a first estimate in **Task estimate (hours)**. If it looks off, click the cell on your task's row in **My Iteration 2 tasks** and change it before you start
+1. Check the estimate. Every task already has a first estimate in **Task estimate (hours)**. If it looks off, click the cell on your task's row in **My Iteration 3 tasks** and change it before you start
 2. Click your task's **Status** cell (1) and pick **In progress** (2). Now everyone can see you're on it
 
    ![The Status menu with In progress](guide_images/04_status_menu.png)
@@ -181,11 +183,11 @@ I do the merges. Once a teammate has approved it and the checks are green, I mer
 
 ## Part 6. After the merge
 
-GitHub only closes a task by itself when the merge goes into main. Ours go into dev, so you close it yourself.
+When I merge your pull request into dev, your task closes by itself and moves to **Done** on the board. That only works if the task is linked in the **Development** box or the description says `Closes #N` (with your task number). "Part of #N" won't close it.
 
-1. In **My Iteration 2 tasks** click the **Actual hours** cell on your task's row and type your real hours
+1. In **My Iteration 3 tasks** click the **Actual hours** cell on your task's row and type your real hours
 2. If your actual hours are more than 30 minutes off the estimate, open the task, write why in the comment box (1) and click **Comment**
-3. Click **Close issue** (2). The task moves to **Done** on the board by itself
+3. If the task is still open after the merge, it wasn't linked. Click **Close issue** (2) and it moves to **Done** on the board by itself
 
    ![The comment box and the Close issue button at the bottom of a task](guide_images/07_close_issue.png)
 

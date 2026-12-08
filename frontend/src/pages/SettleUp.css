@@ -1,18 +1,43 @@
-.page .App-body.settle {
-  padding: 0;
-}
-
-.page .App-body.settle .container:not(.container-2) {
-  width: 100%;
-  max-width: none;
-}
-
 .settle-form .frontend-button {
   width: 100%;
 }
 
-.settle-note {
+.settle-note,
+.settle-result {
   margin-bottom: 16px;
+}
+
+.settle-result p {
+  margin: 0 0 8px;
+}
+
+.settle-result-label {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 5px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.settle-whole {
+  margin-bottom: 10px;
+}
+
+.settle-confirm {
+  margin-bottom: 16px;
+}
+
+.settle-confirm p {
+  margin: 0 0 12px;
+}
+
+.settle-confirm-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.settle-confirm-actions .frontend-button {
+  flex: 1;
 }
 
 .settle-form select,

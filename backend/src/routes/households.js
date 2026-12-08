@@ -205,7 +205,8 @@ async function getCurrentHousehold(req, res, next) {
     const categoryBudgets = budgetStatus(
       expenses,
       budgetSnap.docs.map((doc) => doc.data()),
-      month
+      month,
+      categoriesFor(req.household)
     );
 
     // Recorded payments count in the balance too (#205)
@@ -234,6 +235,63 @@ const RECENT_EXPENSE_LIMIT = 50;
 
 // Same six names as frontend/src/categories.js and docs/data-model.md.
 const CATEGORIES = ["Rent", "Utilities", "Groceries", "Household", "Entertainment", "Other"];
+
+// The category picker and save routes use the same household list (#247)
+function categoriesFor(household) {
+  return [...CATEGORIES, ...(household.customCategories ?? [])];
+}
+
+function getCategories(req, res) {
+  return res.json({ categories: categoriesFor(req.household) });
+}
+
+function validateCategory(category, household) {
+  if (!category) {
+    throw httpError(400, "Category is required");
+  }
+  if (!categoriesFor(household).includes(category)) {
+    throw httpError(400, "Category is not one of the approved categories");
+  }
+}
+
+// Save unique custom categories for the Household Admin (#246)
+async function addCustomCategory(req, res, next) {
+  try {
+    const ref = db().collection("households").doc(req.household.id);
+    const customCategories = await db().runTransaction(async (transaction) => {
+      const snap = await transaction.get(ref);
+      if (!snap.exists) {
+        throw httpError(404, "Household not found");
+      }
+
+      const household = snap.data();
+      if (household.adminId !== req.user.uid) {
+        throw httpError(403, "Only the Household Admin can add categories");
+      }
+
+      const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+      if (!name) {
+        throw httpError(400, "Category name is required");
+      }
+
+      const existing = household.customCategories ?? [];
+      const duplicate = [...CATEGORIES, ...existing].some(
+        (category) => category.toLowerCase() === name.toLowerCase()
+      );
+      if (duplicate) {
+        throw httpError(409, "A category with that name already exists");
+      }
+
+      const updated = [...existing, name];
+      transaction.update(ref, { customCategories: updated });
+      return updated;
+    });
+
+    return res.status(201).json({ customCategories });
+  } catch (err) {
+    return next(err);
+  }
+}
 
 function isCalendarDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -311,12 +369,8 @@ function expenseFromBody(body, household, createdBy) {
   const split = body?.split;
   const amountCents = body?.amountCents;
 
-  if (!category) {
-    throw httpError(400, "Category is required");
-  }
-  if (!CATEGORIES.includes(category)) {
-    throw httpError(400, "Category is not one of the approved categories");
-  }
+  validateCategory(category, household);
+
   if (!description) {
     throw httpError(400, "Description is required");
   }
@@ -561,8 +615,11 @@ async function loadMemberActivity(householdId, me) {
 
 async function getAmountsOwed(req, res, next) {
   try {
-    const { owedToMe, iOwe, payments } = await loadMemberActivity(req.household.id, req.user.uid);
+    const me = req.user.uid;
+    const { expenses, settlements, owedToMe, iOwe, payments } = await loadMemberActivity(req.household.id, me);
+    const suggestions = suggestedPayments(runningBalances(req.household.memberIds, expenses, settlements));
     return res.json({
+      suggestedPayments: suggestions.filter(row => row.payerId === me || row.receiverId === me),
       owedToMe,
       totalOwedToMeCents: owedToMe.reduce((sum, row) => sum + row.amountCents, 0),
       iOwe,
@@ -578,8 +635,10 @@ async function getBalanceSummary(req, res, next) {
   try {
     const me = req.user.uid;
     const { expenses, settlements, owedToMe, iOwe, payments } = await loadMemberActivity(req.household.id, me);
-    const balance = runningBalances(req.household.memberIds, expenses, settlements)
-      .find(row => row.userId === me);
+    const balances = runningBalances(req.household.memberIds, expenses, settlements);
+    const balance = balances.find(row => row.userId === me);
+    const suggestions = suggestedPayments(balances)
+      .filter(row => row.payerId === me || row.receiverId === me);
     const myExpenses = [];
     let expensesPaidCents = 0;
     let mySharesCents = 0;
@@ -609,7 +668,7 @@ async function getBalanceSummary(req, res, next) {
       paymentsMadeCents: payments.filter(p => p.payerId === me).reduce((sum, p) => sum + p.amountCents, 0),
       paymentsReceivedCents: payments.filter(p => p.receiverId === me).reduce((sum, p) => sum + p.amountCents, 0),
     };
-    return res.json({ netBalanceCents: balance.balanceCents, directDebts, expenses: myExpenses, payments, breakdown });
+    return res.json({ netBalanceCents: balance.balanceCents, directDebts, suggestedPayments: suggestions, expenses: myExpenses, payments, breakdown });
   } catch (err) {
     return next(err);
   }
@@ -618,17 +677,13 @@ async function getBalanceSummary(req, res, next) {
 // "YYYY-MM", and a real calendar month. 2026-13 is not a month.
 const BUDGET_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-function budgetFromBody(body, householdId) {
+function budgetFromBody(body, household) {
   const category = typeof body?.category === "string" ? body.category.trim() : "";
   const month = typeof body?.month === "string" ? body.month.trim() : "";
   const limitCents = body?.limitCents;
 
-  if (!category) {
-    throw httpError(400, "Category is required");
-  }
-  if (!CATEGORIES.includes(category)) {
-    throw httpError(400, "Category is not one of the approved categories");
-  }
+  validateCategory(category, household);
+
   if (!BUDGET_MONTH.test(month)) {
     throw httpError(400, "Month must be YYYY-MM");
   }
@@ -636,7 +691,7 @@ function budgetFromBody(body, householdId) {
     throw httpError(400, "Limit must be a whole number of cents, zero or greater");
   }
 
-  return { householdId, category, month, limitCents };
+  return { householdId: household.id, category, month, limitCents };
 }
 
 // One budget per household, category, and month (docs/data-model.md section 7).
@@ -653,7 +708,7 @@ async function budgetFor(householdId, category, month) {
 // The Household Admin is not required. The household comes from the route.
 async function saveBudget(req, res, next) {
   try {
-    const budget = budgetFromBody(req.body, req.household.id);
+    const budget = budgetFromBody(req.body, req.household);
     const existing = await budgetFor(req.household.id, budget.category, budget.month);
     if (existing) {
       await db().collection("budgets").doc(existing.id).update({ limitCents: budget.limitCents });
@@ -683,7 +738,8 @@ async function getBudgetProgress(req, res, next) {
       categories: budgetStatus(
         expenseSnap.docs.map((doc) => doc.data()),
         budgetSnap.docs.map((doc) => doc.data()),
-        month
+        month,
+        categoriesFor(req.household)
       ),
     });
   } catch (err) {
@@ -751,45 +807,96 @@ async function getSettlements(req, res, next) {
   }
 }
 
-// Saves a payment in the settlements collection (BH2, #84). The payer is the
-// signed-in user, taken from the token and never from the request. Only the basic
-// checks are here, plus two asked for in review: the receiver must be a member of the
-// household and cannot be the payer. The other payment rules are #207 and the
-// one-transaction save is #208.
+function dollars(cents) {
+  return `$${(cents / 100).toFixed(2)}`;
+}
+
+// Compare both figures the form loaded, even if the larger one stayed the same.
+function paymentAmounts(memberIds, expenses, settlements, payerId, receiverId) {
+  const direct = debtsBetweenMembers(expenses, settlements)
+    .find(row => row.fromUserId === payerId && row.toUserId === receiverId);
+  const suggested = suggestedPayments(runningBalances(memberIds, expenses, settlements))
+    .find(row => row.payerId === payerId && row.receiverId === receiverId);
+  return { directCents: direct?.amountCents || 0, suggestedCents: suggested?.amountCents || 0 };
+}
+
+function validatePayment(payment, me, memberIds) {
+  const { payerId, receiverId, amountCents, date } = payment;
+  if (!memberIds.includes(me)) throw httpError(403, "You are not a member of this household");
+  if (!payerId) throw httpError(400, "Payer is required");
+  if (!receiverId) throw httpError(400, "Receiver is required");
+  if (!memberIds.includes(payerId)) throw httpError(400, "The payer must be a member of this household");
+  if (!memberIds.includes(receiverId)) throw httpError(400, "The receiver must be a member of this household");
+  if (payerId === receiverId) throw httpError(400, "You cannot pay yourself");
+  if (me !== payerId && me !== receiverId) throw httpError(403, "Only the payer or the receiver can record this payment");
+  if (!Number.isSafeInteger(amountCents) || amountCents < 1) {
+    throw httpError(400, "Amount must be a whole number of cents greater than zero");
+  }
+  if (!isCalendarDate(date)) throw httpError(400, "Date must be YYYY-MM-DD");
+  if (date > torontoToday()) throw httpError(400, "The date cannot be in the future");
+}
+
 async function createSettlement(req, res, next) {
   try {
-    const receiverId = typeof req.body?.receiverId === "string" ? req.body.receiverId.trim() : "";
-    const amountCents = req.body?.amountCents;
-    const date = req.body?.date === undefined
-      ? torontoToday()
-      : (typeof req.body.date === "string" ? req.body.date.trim() : "");
-
-    if (!receiverId) {
-      throw httpError(400, "Receiver is required");
+    const me = req.user.uid;
+    const householdId = req.household.id;
+    const body = req.body || {};
+    const { requestId, expectedDirectCents, expectedSuggestedCents } = body;
+    if (typeof requestId !== "string" || !requestId.trim() || requestId.length > 128) {
+      throw httpError(400, "A payment request ID of up to 128 characters is required");
     }
-    if (receiverId === req.user.uid) {
-      throw httpError(400, "You cannot pay yourself");
+    if (![expectedDirectCents, expectedSuggestedCents].every(n => Number.isSafeInteger(n) && n >= 0)) {
+      throw httpError(400, "The displayed direct and suggested amounts are required in whole cents");
     }
-    if (!req.household.memberIds.includes(receiverId)) {
-      throw httpError(400, "The receiver must be a member of this household");
-    }
-    if (!Number.isSafeInteger(amountCents) || amountCents < 1) {
-      throw httpError(400, "Amount must be a whole number of cents greater than zero");
-    }
-    if (!isCalendarDate(date)) {
-      throw httpError(400, "Date must be YYYY-MM-DD");
-    }
-
-    const settlement = {
-      householdId: req.household.id,
-      date,
-      payerId: req.user.uid,
-      receiverId,
-      amountCents,
+    const payment = {
+      householdId,
+      payerId: body.payerId === undefined ? me : (typeof body.payerId === "string" ? body.payerId.trim() : ""),
+      receiverId: typeof body.receiverId === "string" ? body.receiverId.trim() : "",
+      amountCents: body.amountCents,
+      date: body.date === undefined ? torontoToday() : (typeof body.date === "string" ? body.date.trim() : ""),
     };
-    const ref = db().collection("settlements").doc();
-    await ref.set(settlement);
-    return res.status(201).json({ id: ref.id, ...settlement });
+    const store = db();
+    const id = crypto.createHash("sha256").update(JSON.stringify([householdId, me, requestId])).digest("hex");
+    const ref = store.collection("settlements").doc(id);
+    const householdRef = store.collection("households").doc(householdId);
+    const result = await store.runTransaction(async tx => {
+      const household = await tx.get(householdRef);
+      if (!household.exists) throw httpError(404, "Household not found");
+      const { memberIds } = household.data();
+      validatePayment(payment, me, memberIds);
+      const previous = await tx.get(ref);
+      if (previous.exists) {
+        const saved = previous.data();
+        if (saved.payerId !== payment.payerId || saved.receiverId !== payment.receiverId ||
+            saved.amountCents !== payment.amountCents || (body.date !== undefined && saved.date !== payment.date)) {
+          throw httpError(409, "This request ID has already been used for a different payment");
+        }
+        return { status: 201, body: { id, ...saved } };
+      }
+
+      const expenses = await tx.get(store.collection("expenses").where("householdId", "==", householdId));
+      const settlements = await tx.get(store.collection("settlements").where("householdId", "==", householdId));
+      const { directCents, suggestedCents } = paymentAmounts(
+        memberIds, expenses.docs.map(doc => doc.data()), settlements.docs.map(doc => doc.data()),
+        payment.payerId, payment.receiverId
+      );
+      if (directCents !== expectedDirectCents || suggestedCents !== expectedSuggestedCents) {
+        return {
+          status: 409,
+          body: { code: "STALE_SETTLEMENT", error: "Amounts changed. Refresh Settle Up and review the new amounts before saving." },
+        };
+      }
+      const cap = Math.max(directCents, suggestedCents);
+      if (!cap) throw httpError(400, "Nothing is owed from the payer to the receiver, so there is no payment to record");
+      if (payment.amountCents > cap) {
+        throw httpError(400, `The payment cannot be more than ${dollars(cap)}, the most that is owed or suggested`);
+      }
+      // Distinct request IDs must also contend on one document, even on the first payment.
+      tx.update(householdRef, { lastSettlementId: id });
+      tx.set(ref, payment);
+      return { status: 201, body: { id, ...payment } };
+    });
+    return res.status(result.status).json(result.body);
   } catch (err) {
     return next(err);
   }
@@ -815,6 +922,9 @@ async function askAssistant(req, res, next) {
     const answer = await answerQuestion(question, {
       household: req.household,
       userId: req.user.uid,
+      categories: categoriesFor(req.household),
+      // Read the same way as torontoMonth, so tests can set the date with Date.now
+      today: new Date(Date.now()),
       loadActivity: async () => {
         const [snap, settlements] = await Promise.all([
           db().collection("expenses").where("householdId", "==", householdId).get(),
@@ -822,6 +932,11 @@ async function askAssistant(req, res, next) {
         ]);
         return { expenses: snap.docs.map((doc) => doc.data()), settlements };
       },
+      loadBudgets: async () => {
+        const snap = await db().collection("budgets").where("householdId", "==", householdId).get();
+        return snap.docs.map((doc) => doc.data());
+      },
+      loadUsernames,
     });
     return res.json({ answer });
   } catch (err) {
@@ -838,6 +953,8 @@ router.post("/", createHousehold);
 router.post("/join", joinHousehold);
 router.get("/current", loadCurrentHousehold, requireHouseholdMember, getCurrentHousehold);
 router.get("/:householdId", requireHouseholdMember, getHousehold);
+router.get("/:householdId/categories", requireHouseholdMember, getCategories);
+router.post("/:householdId/categories", requireHouseholdMember, addCustomCategory);
 router.get("/:householdId/members", requireHouseholdMember, getMembers);
 router.get("/:householdId/expenses", requireHouseholdMember, getExpenses);
 router.post("/:householdId/expenses", requireHouseholdMember, createExpense);

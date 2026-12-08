@@ -64,9 +64,11 @@ function categoryBudget(expenses, budgets, category, month) {
   };
 }
 
-// Every default category, in the same order as the budget screens.
-function budgetStatus(expenses, budgets, month) {
-  return CATEGORIES.map((category) => categoryBudget(expenses, budgets, category, month));
+// Include the household's custom categories in budget status (#247)
+function budgetStatus(expenses, budgets, month, categories = CATEGORIES) {
+  return categories.map((category) =>
+    categoryBudget(expenses, budgets, category, month)
+  );
 }
 
 // Pace for one category (HM19): spent so far, projected to the end of the month.
@@ -110,4 +112,4 @@ function budgetPace(spentCents, limitCents, today) {
   };
 }
 
-module.exports = { effectiveLimitCents, categoryBudget, budgetStatus, budgetPace };
+module.exports = { effectiveLimitCents, categoryBudget, budgetStatus, budgetPace, torontoDay };

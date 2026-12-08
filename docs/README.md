@@ -1,21 +1,17 @@
 # Documentation
 
-This folder contains project, technical, design, testing, and release documentation for SplitRoof.
+This folder has the technical docs, the user guide and the team guide for SplitRoof.
 
-## Provisional responsibility
+## What's in here
 
-- Alex Kachur — release planning and TAC coordination
-- Marta Polishchuk — scope, schedule, and submission readiness
-- Mohammed Baig — test-plan and progress-monitoring evidence
-- All members — design decisions, diagrams, screenshots, and contribution evidence
+- [user-guide.md](user-guide.md) the user guide: how to use every screen of SplitRoof, step by step with pictures
+- [user_guide_images/](user_guide_images/) the screenshots used in user-guide.md
+- [data-model.md](data-model.md) the Firestore data model: collection names, field names, how money and dates are stored, and the rules the API checks
+- [how-we-work.md](how-we-work.md) the team guide for one task, from finding it on the board to the pull request being merged into dev
+- [guide_images/](guide_images/) the screenshots used in how-we-work.md
 
-Responsibilities are provisional and may change as deliverables are assigned.
+## Other docs in the repo
 
-## Planned contents
-
-- [Firestore data model](data-model.md): collection names, field names, and how money and dates are stored
-- Architecture and design diagrams
-- User roles, user stories, and release plans
-- Test plan, acceptance evidence, and progress records
-- End-user and administrator instructions
-- TAC Technical Report source material
+- [README.md](../README.md) what SplitRoof is, what's built, the tech stack, branches, CI and the team
+- [backend/README.md](../backend/README.md) how to run the API, its `.env` and every API endpoint
+- [frontend/README.md](../frontend/README.md) how to run the app, its `.env` and every page route

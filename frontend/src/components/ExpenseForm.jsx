@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch, HouseholdAPI } from "../api.js";
 import { auth } from "../firebase.js";
@@ -13,6 +13,7 @@ import {
   sanitizePercent,
   todayDateInput,
 } from "../utils/expenseSplit.js";
+import NoHouseholdPanel from "./NoHouseholdPanel.jsx";
 import "./ExpenseForm.css";
 
 const SPLIT_HINTS = {
@@ -45,6 +46,7 @@ export default function ExpenseForm({ onSaved }) { // #68: added { onSaved }
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [noHousehold, setNoHousehold] = useState(false);
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [date, setDate] = useState(todayDateInput);
@@ -58,7 +60,7 @@ export default function ExpenseForm({ onSaved }) { // #68: added { onSaved }
   const [showRequired, setShowRequired] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
   const [saving, setSaving] = useState(false);
-  const sharesTouched = useRef(false);
+  const [sharesTouched, setSharesTouched] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -71,7 +73,7 @@ export default function ExpenseForm({ onSaved }) { // #68: added { onSaved }
         const household = current?.household;
         const list = Array.isArray(current?.members) ? current.members : [];
         if (!household?.id || list.length === 0) {
-          setLoadError("You are not in a household");
+          setNoHousehold(true);
           setLoading(false);
           return;
         }
@@ -96,7 +98,7 @@ export default function ExpenseForm({ onSaved }) { // #68: added { onSaved }
   }, []);
 
   const amountCents = dollarsToCents(amount);
-  const shownPercents = sharesTouched.current
+  const shownPercents = sharesTouched
     ? percentShares
     : prefillPercents(selectedIds, payerId);
 
@@ -137,7 +139,7 @@ export default function ExpenseForm({ onSaved }) { // #68: added { onSaved }
   }
 
   function changeMode(mode) {
-    sharesTouched.current = false;
+    setSharesTouched(false);
     setSplitMode(mode);
     clearStatus();
   }
@@ -158,10 +160,10 @@ export default function ExpenseForm({ onSaved }) { // #68: added { onSaved }
   }
 
   function updatePercentShare(uid, value) {
-    const base = sharesTouched.current
+    const base = sharesTouched
       ? percentShares
       : prefillPercents(selectedIds, payerId);
-    sharesTouched.current = true;
+    setSharesTouched(true);
     setPercentShares({ ...base, [uid]: sanitizePercent(value) });
     clearStatus();
   }
@@ -220,7 +222,7 @@ export default function ExpenseForm({ onSaved }) { // #68: added { onSaved }
       setShowRequired(false);
       setAmount("");
       setDescription("");
-      sharesTouched.current = false;
+      setSharesTouched(false);
       setSplitMode("equal");
       setAmountShares({});
       setPercentShares({});
@@ -238,6 +240,10 @@ export default function ExpenseForm({ onSaved }) { // #68: added { onSaved }
         <p>Loading household…</p>
       </div>
     );
+  }
+
+  if (noHousehold) {
+    return <NoHouseholdPanel />;
   }
 
   if (loadError) {

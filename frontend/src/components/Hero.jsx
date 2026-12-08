@@ -10,6 +10,12 @@ const DEFAULT_PHRASES = [
 
 const CYCLE_MS = 2600;
 
+// Some browsers and jsdom don't have matchMedia, so treat that as reduced motion
+const prefersReducedMotion = () => (
+  typeof window.matchMedia !== 'function'
+  || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+);
+
 const HeroLink = ({ to, children }) => {
   const isHash = typeof to === 'string' && to.startsWith('#');
 
@@ -17,8 +23,7 @@ const HeroLink = ({ to, children }) => {
     const target = document.querySelector(to);
     if (!target) return;
     event.preventDefault();
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    target.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
   };
 
   if (isHash) {
@@ -53,14 +58,12 @@ export default function Hero({
 }) {
   const [index, setIndex] = useState(0);
   const [previous, setPrevious] = useState(null);
-  const [opening, setOpening] = useState(true);
+  // Checked once, when the header first shows
+  const [still] = useState(prefersReducedMotion);
+  const [opening, setOpening] = useState(!still);
 
   useEffect(() => {
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (motion.matches) {
-      setOpening(false);
-      return undefined;
-    }
+    if (still) return undefined;
 
     const handoff = window.setTimeout(() => setOpening(false), 1500);
     const cycle = window.setInterval(() => {
@@ -75,12 +78,12 @@ export default function Hero({
       window.clearTimeout(handoff);
       window.clearInterval(cycle);
     };
-  }, [phrases.length]);
+  }, [phrases.length, still]);
 
   const linksToShow = action !== undefined ? null : links;
 
   return (
-    <section className="hero" aria-label={sectionLabel}>
+    <section className={`hero${still ? ' is-still' : ''}`} aria-label={sectionLabel}>
       <div className="hero-inner">
         <p className="hero-eyebrow">{eyebrow} <i /> {eyebrowEnd}</p>
         <h1 aria-label={label}>

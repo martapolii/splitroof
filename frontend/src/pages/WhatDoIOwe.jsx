@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import AOS from "aos";
 import "aos/dist/aos.css";
 import { apiFetch, HouseholdAPI } from "../api.js";
 import { formatCents } from "../utils/expenseSplit.js";
+import { formatMoney } from "../utils/formatMoney.js";
+import Hero from "../components/Hero.jsx";
+import NoHouseholdPanel from "../components/NoHouseholdPanel.jsx";
 import "./WhatDoIOwe.css";
 
 const OWE_PATH = (householdId) => `/api/households/${householdId}/balance-summary`;
@@ -27,10 +31,20 @@ function debtText(debt) {
 
 function Shell({ children }) {
   return (
-    <div className="App">
+    <div>
       <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
         <div className="container" data-aos="zoom-in-up">
+          <Hero
+            phrases={["Your net balance", "Who you owe", "Your shares"]}
+            eyebrow="Balances"
+            fixedLine="What Do I Owe"
+            label="What Do I Owe"
+            subtext="Your net balance, how it was worked out, and who you owe or who owes you."
+            sectionLabel="What Do I Owe"
+          />
+        </div>
+        <div className="container container-2" data-aos="zoom-in-up">
           {children}
         </div>
       </div>
@@ -42,6 +56,7 @@ export default function WhatDoIOwe() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [noHousehold, setNoHousehold] = useState(false);
 
   useEffect(() => {
     AOS.init();
@@ -54,7 +69,10 @@ export default function WhatDoIOwe() {
       try {
         const current = await HouseholdAPI.current();
         const householdId = current?.household?.id;
-        if (!householdId) throw new Error("You are not in a household");
+        if (!householdId) {
+          if (!cancelled) setNoHousehold(true);
+          return;
+        }
         const result = await apiFetch(OWE_PATH(householdId));
         if (!cancelled) setData(result);
       } catch (err) {
@@ -73,7 +91,17 @@ export default function WhatDoIOwe() {
   if (loading) {
     return (
       <Shell>
-        <p>Loading your balance...</p>
+        <section className="panel">
+          <p className="panel-note">Loading your balance...</p>
+        </section>
+      </Shell>
+    );
+  }
+
+  if (noHousehold) {
+    return (
+      <Shell>
+        <NoHouseholdPanel alert />
       </Shell>
     );
   }
@@ -81,12 +109,15 @@ export default function WhatDoIOwe() {
   if (error) {
     return (
       <Shell>
-        <p role="alert" className="owe-error">{error}</p>
+        <section className="panel">
+          <p role="alert" className="owe-error">{error}</p>
+        </section>
       </Shell>
     );
   }
 
   if (!data) return null;
+  const expenses = data.expenses ?? [];
 
   const debts = (data.directDebts ?? []).filter((d) => d.amountCents !== 0);
   // Settled only when the net balance AND every direct debt are $0.
@@ -109,20 +140,18 @@ export default function WhatDoIOwe() {
 
   return (
     <Shell>
-      <h1>What Do I Owe</h1>
-
       {settled && (
         <p role="status" className="owe-settled">
           You are settled. You owe nothing and nobody owes you.
         </p>
       )}
 
-      <section className="owe-card" aria-label="Net balance">
+      <section className="panel owe-card" aria-label="Net balance">
         <p className="owe-label">Net balance</p>
         <p className={`owe-amount ${tone}`}>{netText(data.netBalanceCents)}</p>
       </section>
 
-      <section className="owe-card" aria-label="How the balance was worked out">
+      <section className="panel owe-card" aria-label="How the balance was worked out">
         <p className="owe-label">How the balance was worked out</p>
         <ul className="owe-debts">
           {breakdownRows.map((row) => (
@@ -138,7 +167,7 @@ export default function WhatDoIOwe() {
         </ul>
       </section>
 
-      <section className="owe-card" aria-label="Direct debts">
+      <section className="panel owe-card" aria-label="Direct debts">
         <p className="owe-label">Direct debts</p>
         {debts.length === 0 ? (
           <p>No direct debts.</p>
@@ -148,6 +177,36 @@ export default function WhatDoIOwe() {
               <li key={`${debt.userId}-${debt.direction}`} className="owe-debt-row">
                 <span>{debtText(debt)}</span>
                 <strong>{formatCents(debt.amountCents)}</strong>
+              </li>
+            ))}
+          </ul>
+        )}
+        {/* add link to suggested payments page ( #221 ) */}
+        <div className="owe-actions">
+          <Link className="frontend-button" to="/suggested-payments">
+            Suggested Payments
+          </Link>
+        </div>
+      </section>
+
+      {/* #214: Show every expense returned by the balance summary. */}
+      <section className="panel owe-card" aria-labelledby="owe-expenses-heading">
+        <h2 id="owe-expenses-heading" className="owe-label">Expenses</h2>
+        {expenses.length === 0 ? (
+          <p>No expenses to show.</p>
+        ) : (
+          <ul className="owe-debts">
+            {expenses.map((expense) => (
+              <li key={expense.id} className="owe-debt-row">
+                <div>
+                  <strong>{expense.description}</strong>
+                  <div>{expense.date}</div>
+                  {expense.paidByMe && <div>Paid by you</div>}
+                </div>
+                <div>
+                  <div>Total {formatMoney(expense.amountCents)}</div>
+                  <div>My share {formatMoney(expense.myShareCents)}</div>
+                </div>
               </li>
             ))}
           </ul>
