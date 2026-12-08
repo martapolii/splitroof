@@ -381,6 +381,7 @@ const HouseholdDashboard = ({
             <Link className="frontend-button" to="/expenses/new">Add Expense</Link>
             <Link className="frontend-button" to="/balances">Balances</Link>
             <Link className="frontend-button" to="/owed">Who Owes Me</Link>
+            <Link className="frontend-button" to="/settlement-history">Settlement History</Link> {/* #236 */}
             <Link className="frontend-button" to="/household">Household</Link>
             <Link className="frontend-button" to="/budgets">Budgets</Link>
             <Link className="frontend-button" to="/assistant">Assistant</Link> {/* #228 */}

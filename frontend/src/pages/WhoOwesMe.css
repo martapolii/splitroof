@@ -92,3 +92,6 @@
     flex-direction: column;
   }
 }
+.owed-links {
+  margin-top: 24px;
+}

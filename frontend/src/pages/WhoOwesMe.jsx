@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import AOS from "aos";
 import "aos/dist/aos.css";
 import { HouseholdAPI } from "../api.js";
@@ -192,6 +193,11 @@ export default function WhoOwesMe() {
                 </tr>
               </tfoot>
             </table>
+
+            {/* #236: past settlements for the people who owe you */}
+            <nav className="owed-links" aria-label="Who Owes Me links">
+              <Link className="frontend-button" to="/settlement-history">Settlement History</Link>
+            </nav>
           </section>
         </div>
       </div>
