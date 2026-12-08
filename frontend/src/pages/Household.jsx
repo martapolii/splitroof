@@ -97,7 +97,7 @@ export default function Household() {
       : "Create a household or join one with an invite code.";
 
   return (
-    <div className="App">
+    <div>
       <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
 

@@ -6,6 +6,7 @@ import { apiFetch, HouseholdAPI } from "../api.js";
 import { formatCents } from "../utils/expenseSplit.js";
 import { formatMoney } from "../utils/formatMoney.js";
 import Hero from "../components/Hero.jsx";
+import NoHouseholdPanel from "../components/NoHouseholdPanel.jsx";
 import "./WhatDoIOwe.css";
 
 const OWE_PATH = (householdId) => `/api/households/${householdId}/balance-summary`;
@@ -30,7 +31,7 @@ function debtText(debt) {
 
 function Shell({ children }) {
   return (
-    <div className="App">
+    <div>
       <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
         <div className="container" data-aos="zoom-in-up">
@@ -55,6 +56,7 @@ export default function WhatDoIOwe() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [noHousehold, setNoHousehold] = useState(false);
 
   useEffect(() => {
     AOS.init();
@@ -67,7 +69,10 @@ export default function WhatDoIOwe() {
       try {
         const current = await HouseholdAPI.current();
         const householdId = current?.household?.id;
-        if (!householdId) throw new Error("You are not in a household");
+        if (!householdId) {
+          if (!cancelled) setNoHousehold(true);
+          return;
+        }
         const result = await apiFetch(OWE_PATH(householdId));
         if (!cancelled) setData(result);
       } catch (err) {
@@ -89,6 +94,14 @@ export default function WhatDoIOwe() {
         <section className="panel">
           <p className="panel-note">Loading your balance...</p>
         </section>
+      </Shell>
+    );
+  }
+
+  if (noHousehold) {
+    return (
+      <Shell>
+        <NoHouseholdPanel alert />
       </Shell>
     );
   }

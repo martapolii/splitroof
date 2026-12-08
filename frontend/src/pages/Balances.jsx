@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import AOS from "aos";
 import "aos/dist/aos.css";
 import { HouseholdAPI } from "../api";
 import Hero from "../components/Hero.jsx";
+import NoHouseholdPanel from "../components/NoHouseholdPanel.jsx";
 
 const money = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" });
 
@@ -95,7 +95,7 @@ export default function Balances() {
   }, []);
 
   return (
-    <div className="App">
+    <div>
       <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
 
@@ -126,14 +126,7 @@ export default function Balances() {
           )}
 
           {!loading && !error && !household && (
-            <section className="panel">
-              <p className="panel-note">You are not in a household yet.</p>
-              <p>
-                <Link className="frontend-button button-primary" to="/household">
-                  Go to Household
-                </Link>
-              </p>
-            </section>
+            <NoHouseholdPanel />
           )}
 
           {!loading && !error && household && (

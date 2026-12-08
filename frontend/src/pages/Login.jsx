@@ -41,7 +41,7 @@ const Login = () => {
   };
 
   return (
-    <div className="App">
+    <div>
       <div className="App-body login-form">
         <div className="dotted-bg" aria-hidden="true" />
         <div className='container container-2 auth-column' data-aos="zoom-in-up">

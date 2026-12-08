@@ -47,7 +47,7 @@ export default function Assistant() {
   }
 
   return (
-    <div className="App">
+    <div>
       <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
         <div className="container" data-aos="zoom-in-up">

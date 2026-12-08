@@ -173,7 +173,7 @@ export default function Header() {
 
           <button
             type="button"
-            className={`icon-hamburger trigger-menu${menuOpen ? " menu-active" : ""}`}
+            className={`icon-hamburger${menuOpen ? " menu-active" : ""}`}
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpenOn(menuOpen ? null : pathname)}

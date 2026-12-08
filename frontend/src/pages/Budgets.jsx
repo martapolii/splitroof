@@ -5,6 +5,7 @@ import "aos/dist/aos.css";
 import { BudgetAPI, HouseholdAPI } from "../api";
 import { DEFAULT_CATEGORIES } from "../categories";
 import Hero from "../components/Hero.jsx";
+import NoHouseholdPanel from "../components/NoHouseholdPanel.jsx";
 import "./Budgets.css";
 
 function torontoMonthString(now = new Date()) {
@@ -198,7 +199,7 @@ export default function Budgets() {
   }
 
   return (
-    <div className="App">
+    <div>
       <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
 
@@ -244,14 +245,7 @@ export default function Budgets() {
           )}
 
           {!loading && !error && !household && (
-            <section className="panel">
-              <p className="panel-note">You are not in a household yet.</p>
-              <p>
-                <Link className="frontend-button button-primary" to="/household">
-                  Go to Household
-                </Link>
-              </p>
-            </section>
+            <NoHouseholdPanel />
           )}
 
           {!loading && !error && household && (

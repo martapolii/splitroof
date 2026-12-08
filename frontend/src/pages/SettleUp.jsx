@@ -4,11 +4,21 @@ import AOS from "aos";
 import "aos/dist/aos.css";
 import { HouseholdAPI } from "../api.js";
 import Hero from "../components/Hero.jsx";
+import NoHouseholdPanel from "../components/NoHouseholdPanel.jsx";
 import { dollarsToCents, formatCents, sanitizeMoney } from "../utils/expenseSplit.js";
 import "./SettleUp.css";
 
 // Suggested Payments (#221) can open /settle?member=<userId>&amount=20
 // or /settle?memberId=<userId>&amountCents=2000 and the form starts filled in.
+
+const HERO = {
+  phrases: ["Settle up", "Full or partial", "Record a payment"],
+  eyebrow: "Settle Up",
+  fixedLine: "Settle Up",
+  label: "Settle Up",
+  subtext: "Record a payment to someone you owe. A partial amount is fine.",
+  sectionLabel: "Settle Up",
+};
 
 const centsToInput = (cents) => {
   const amount = Math.max(0, Number(cents) || 0);
@@ -300,13 +310,17 @@ export default function SettleUp() {
 
   if (status === "no-household") {
     return (
-      <section className="container" aria-labelledby="settle-setup-heading">
-        <h1 id="settle-setup-heading">Set up your household</h1>
-        <p>Create a household or join an existing one using an invite code.</p>
-        <Link className="frontend-button" to="/household">
-          Create or Join a Household
-        </Link>
-      </section>
+      <div>
+        <div className="App-body">
+          <div className="dotted-bg" aria-hidden="true" />
+          <div className="container" data-aos="zoom-in-up">
+            <Hero {...HERO} />
+          </div>
+          <div className="container container-2" data-aos="zoom-in-up">
+            <NoHouseholdPanel />
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -315,18 +329,11 @@ export default function SettleUp() {
     : "";
 
   return (
-    <div className="App">
-      <div className="App-body settle">
+    <div>
+      <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
         <div className="container" data-aos="zoom-in-up">
-          <Hero
-            phrases={["Settle up", "Full or partial", "Record a payment"]}
-            eyebrow="Settle Up"
-            fixedLine="Settle Up"
-            label="Settle Up"
-            subtext="Record a payment to someone you owe. A partial amount is fine."
-            sectionLabel="Settle Up"
-          />
+          <Hero {...HERO} />
         </div>
 
         <div className="container container-2" data-aos="zoom-in-up">
@@ -388,7 +395,7 @@ export default function SettleUp() {
                   >
                     {options.map((row) => (
                       <option key={row.userId} value={row.userId}>
-                        {`${memberName(row)} — you owe ${formatCents(row.amountCents)}`}
+                        {`${memberName(row)}: you owe ${formatCents(row.amountCents)}`}
                       </option>
                     ))}
                   </select>
