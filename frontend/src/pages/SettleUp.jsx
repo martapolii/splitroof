@@ -52,7 +52,8 @@ function torontoToday() {
 // are the payer, and people who owe them, where they record a payment they
 // received. The route lets either side of a payment record it. The amount is
 // the direct debt on the balance summary, and the suggested amount is the one
-// for the same payer and receiver.
+// for the same payer and receiver. People you owe come first, so a page opened
+// with no member picks someone you owe and not a payment you never got.
 function settleOptions(data, me) {
   const suggested = Array.isArray(data?.suggestedPayments) ? data.suggestedPayments : [];
   return (Array.isArray(data?.directDebts) ? data.directDebts : [])
@@ -64,7 +65,8 @@ function settleOptions(data, me) {
         : payment.payerId === row.userId && (!me || payment.receiverId === me)));
       return { ...row, suggestedCents: match?.amountCents || 0 };
     })
-    .sort((left, right) => (left.username || left.userId).localeCompare(right.username || right.userId));
+    .sort((left, right) => ((left.direction === "iOwe" ? 0 : 1) - (right.direction === "iOwe" ? 0 : 1))
+      || (left.username || left.userId).localeCompare(right.username || right.userId));
 }
 
 // Who pays whom. "owedToMe" means the member owes the signed-in user, so the
@@ -125,8 +127,10 @@ export default function SettleUp() {
   // The request ID is kept while the same payment is retried, so a save that
   // went through but lost its answer isn't saved twice (#208).
   const pending = useRef(null);
-  // The payment waiting for a "Pay" answer after the duplicate check.
+  // The payment waiting for a "Pay" or "Record" answer after the duplicate check.
   const [confirming, setConfirming] = useState(null);
+  // The member the link asked for, when they have nothing left to settle.
+  const [missingMember, setMissingMember] = useState("");
 
   const selected = options.find((row) => row.userId === memberId) || null;
 
@@ -135,6 +139,7 @@ export default function SettleUp() {
     const requested = next.find((row) => row.userId === prefer.memberId);
     const chosen = requested || next.find((row) => row.userId === memberId) || next[0] || null;
     setOptions(next);
+    setMissingMember(prefer.fromLink && prefer.memberId && !requested ? prefer.memberId : "");
     setMemberId(chosen?.userId || "");
     if (chosen && prefer.amount && chosen.userId === prefer.memberId) {
       setAmount(prefer.amount);
@@ -153,6 +158,7 @@ export default function SettleUp() {
     let ignore = false;
     const prefer = {
       memberId: memberFromSearch(params),
+      fromLink: true,
       amount: amountFromSearch(params),
     };
 
@@ -189,6 +195,7 @@ export default function SettleUp() {
   const chooseMember = (userId) => {
     const row = options.find((item) => item.userId === userId);
     setMemberId(userId);
+    setMissingMember("");
     setAmount(row ? centsToInput(row.amountCents) : "");
     setFormMessage("");
     setResult(null);
@@ -313,7 +320,7 @@ export default function SettleUp() {
   };
 
   if (status === "loading") {
-    return <p className="household-note">Loading what you owe…</p>;
+    return <p className="household-note">Loading Settle Up…</p>;
   }
 
   if (status === "error") {
@@ -366,6 +373,8 @@ export default function SettleUp() {
                       <span className="settle-result-label">direct debt</span>
                       {result.debt?.direction === "owedToMe"
                         ? ` ${result.username} owes you ${formatCents(result.debt.amountCents)}`
+                        : result.debt?.direction === "iOwe"
+                        ? ` You owe ${result.username} ${formatCents(result.debt.amountCents)}`
                         : ` ${result.username} ${formatCents(result.debt?.amountCents ?? 0)}${result.debt ? "" : " settled"}`}
                     </p>
                     <p>
@@ -391,7 +400,7 @@ export default function SettleUp() {
                     disabled={saving}
                     onClick={() => savePayment(confirming)}
                   >
-                    {saving ? "Saving..." : "Pay"}
+                    {saving ? "Saving..." : (confirming.member.direction === "owedToMe" ? "Record" : "Pay")}
                   </button>
                   <button type="button" className="frontend-button" onClick={() => setConfirming(null)}>
                     Cancel
@@ -400,10 +409,9 @@ export default function SettleUp() {
               </div>
             ) : null}
             {options.length === 0 ? (
-              <>
-                <p className="household-note">You don't owe anyone right now.</p>
-                <p className="household-note">Nobody owes you right now.</p>
-              </>
+              <p className="household-note">
+                <span>You don't owe anyone right now.</span> Nobody owes you right now.
+              </p>
             ) : (
               <>
                 <div className="form-group">
@@ -423,6 +431,9 @@ export default function SettleUp() {
                   </select>
                 </div>
 
+                {missingMember ? (
+                  <p className="household-note">The member in the link has nothing left to settle, so another member is picked.</p>
+                ) : null}
                 {direction ? <p className="household-note settle-note">{direction}</p> : null}
                 {selected && selected.suggestedCents !== selected.amountCents ? (
                   <p className="household-note">Suggested payment: {formatCents(selected.suggestedCents)}.</p>
