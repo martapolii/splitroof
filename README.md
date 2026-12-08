@@ -1,5 +1,7 @@
 # SplitRoof
 
+[![SplitRoof CI Tests](https://github.com/martapolii/splitroof/actions/workflows/ci.yml/badge.svg)](https://github.com/martapolii/splitroof/actions/workflows/ci.yml)
+
 SplitRoof is a web app for roommates and couples who share household costs. You create a household or join one with an invite code, add shared expenses and split them, see who owes who, record payments between members, set monthly budgets for each category and ask the household assistant questions about your household's money. It works on a phone or a computer.
 
 Live test bed: https://splitroof.vercel.app (the front end is on Vercel and the API is on Render)
