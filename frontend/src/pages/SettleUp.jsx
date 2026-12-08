@@ -446,6 +446,10 @@ export default function SettleUp() {
               </>
             )}
           </form>
+          {/* #236: Settlement History is always one click away, not only after a save */}
+          <nav className="settle-links" aria-label="Settle Up links">
+            <Link className="frontend-button" to="/settlement-history">Settlement History</Link>
+          </nav>
         </div>
       </div>
     </div>

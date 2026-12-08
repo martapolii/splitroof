@@ -126,3 +126,14 @@ test("links to Budgets from dashboard shortcuts", async () => {
     "/budgets"
   );
 });
+// #236: link to Settlement History from the dashboard shortcuts
+test("links to Settlement History from dashboard shortcuts", async () => {
+  HouseholdAPI.current.mockResolvedValue({ ...household, spentCents: 0, balanceCents: 0 });
+  render(<Dashboard />, { wrapper: MemoryRouter });
+
+  const shortcuts = await screen.findByRole("navigation", { name: "Dashboard shortcuts" });
+  expect(within(shortcuts).getByRole("link", { name: "Settlement History" })).toHaveAttribute(
+    "href",
+    "/settlement-history"
+  );
+});
