@@ -4,8 +4,18 @@ import AOS from 'aos';
 import 'aos/dist/aos.css';
 import { apiFetch, HouseholdAPI } from "../api.js";
 import Hero from "../components/Hero.jsx";
+import NoHouseholdPanel from "../components/NoHouseholdPanel.jsx";
 import { formatCents } from "../utils/expenseSplit.js";
 import "./SuggestedPayments.css";
+
+const HERO = {
+    phrases: ["Household balances", "Who pays whom"],
+    eyebrow: "Suggested Payments",
+    fixedLine: "Suggested Payments",
+    label: "Suggested Payments",
+    subtext: "Your suggested payments appear first.",
+    sectionLabel: "Suggested Payments",
+};
 
 // Suggested Payments page ( #221 )
 export default function SuggestedPayments() {
@@ -103,30 +113,27 @@ export default function SuggestedPayments() {
     }
     if (status === "no-household") {
         return (
-            <section className="container" aria-labelledby="suggested-setup-heading">
-                <h1 id="suggested-setup-heading">Set up your household</h1>
-                <p>Create a household or join an existing one using an invite code.</p>
-                <Link className="frontend-button" to="/household">
-                    Create or Join a Household
-                </Link>
-            </section>
+            <div>
+                <div className="App-body">
+                    <div className="dotted-bg" aria-hidden="true" />
+                    <div className="container" data-aos="zoom-in-up">
+                        <Hero {...HERO} />
+                    </div>
+                    <div className="container container-2" data-aos="zoom-in-up">
+                        <NoHouseholdPanel />
+                    </div>
+                </div>
+            </div>
         );
     }
 
     // render the suggested payments table
     return (
-        <div className="App">
+        <div>
             <div className="App-body">
                 <div className="dotted-bg" aria-hidden="true" />
                 <div className='container' data-aos="zoom-in-up">
-                    <Hero
-                        phrases={["Household balances", "Who pays whom"]}
-                        eyebrow="Suggested Payments"
-                        fixedLine="Suggested Payments"
-                        label="Suggested Payments"
-                        subtext={"Your suggested payments appear first."}
-                        sectionLabel="Suggested Payments"
-                    />
+                    <Hero {...HERO} />
                 </div>
 
                 <div className="container container-2" data-aos="zoom-in-up">

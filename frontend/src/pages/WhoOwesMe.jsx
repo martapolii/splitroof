@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import AOS from "aos";
 import "aos/dist/aos.css";
 import { HouseholdAPI } from "../api.js";
 import Hero from "../components/Hero.jsx";
+import NoHouseholdPanel from "../components/NoHouseholdPanel.jsx";
 import "./WhoOwesMe.css";
+
+const HERO = {
+  phrases: ["Who owes you", "Outstanding balances", "Your running balance"],
+  eyebrow: "Who Owes Me",
+  fixedLine: "Who Owes Me",
+  label: "Who Owes Me",
+  sectionLabel: "Who Owes Me",
+};
 
 const formatMoney = (cents) =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format((Number(cents) || 0) / 100);
@@ -111,29 +119,29 @@ export default function WhoOwesMe() {
 
   if (status === "no-household") {
     return (
-      <section className="container" aria-labelledby="owed-setup-heading">
-        <h1 id="owed-setup-heading">Set up your household</h1>
-        <p>Create a household or join an existing one using an invite code.</p>
-        <Link className="frontend-button" to="/household">
-          Create or Join a Household
-        </Link>
-      </section>
+      <div>
+        <div className="App-body">
+          <div className="dotted-bg" aria-hidden="true" />
+          <div className="container" data-aos="zoom-in-up">
+            <Hero {...HERO} subtext="Members of your household who still owe you, and your running balance." />
+          </div>
+          <div className="container container-2" data-aos="zoom-in-up">
+            <NoHouseholdPanel />
+          </div>
+        </div>
+      </div>
     );
   }
 
   return (
-    <div className="App">
-      <div className="App-body owed">
+    <div>
+      <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
 
         <div className="container" data-aos="zoom-in-up">
           <Hero
-            phrases={["Who owes you", "Outstanding balances", "Your running balance"]}
-            eyebrow="Who Owes Me"
-            fixedLine="Who Owes Me"
-            label="Who Owes Me"
+            {...HERO}
             subtext={`Members of ${householdName} who still owe you, and your running balance.`}
-            sectionLabel="Who Owes Me"
           />
         </div>
 

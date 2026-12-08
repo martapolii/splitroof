@@ -1,12 +1,21 @@
 .header {
+  /* #187: the active link and the open group. White in the Color theme
+     (blue on the blue gradient can't be read), blue in the Dark theme */
+  --nav-active: var(--white);
+  --nav-panel-bg: rgba(0, 0, 0, 0.82);
   position: fixed;
   width: 100%;
-  padding: 20px 0;
+  padding: 16px 0;
   top: 0;
   left: 0;
   right: 0;
   transition: all ease-in-out 0.2s;
   z-index: 99;
+}
+
+[data-theme="dark"] .header {
+  --nav-active: var(--blue);
+  --nav-panel-bg: rgba(20, 22, 26, 0.96);
 }
 
 .header.scroll-active {
@@ -32,19 +41,47 @@
   transform: scale(1.05);
 }
 
+/* The header row can use more of the width than the page content */
+.header > .container {
+  width: 1500px;
+  max-width: calc(100% - 48px);
+}
+
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 30px;
+  gap: 18px;
 }
 
-.header a {
-  font-size: 12px;
-  letter-spacing: 4px;
+/* Links, group buttons and Log Out all share one text style */
+.header a,
+.header .nav-group-button,
+.header .logout-btn {
+  font-family: var(--main-font);
+  font-size: 13px;
+  font-weight: 300;
+  letter-spacing: 1px;
+  line-height: 1.2;
   text-transform: uppercase;
   color: var(--ink);
   text-decoration: none;
   transition: 0.2s;
+}
+
+.header a.active,
+.header .nav-group-button.active {
+  color: var(--nav-active);
+  box-shadow: inset 0 -2px 0 var(--nav-active);
+}
+
+.header a:hover,
+.header .nav-group-button:hover {
+  color: var(--nav-active);
+}
+
+.header .nav-links > a,
+.header .nav-group-button {
+  padding: 6px 0;
 }
 
 .theme-toggle {
@@ -61,11 +98,11 @@
   background: transparent;
   color: #fff;
   font-family: var(--main-font);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 400;
   letter-spacing: 1px;
   text-transform: uppercase;
-  padding: 6px 8px;
+  padding: 6px 10px;
   border-radius: 999px;
   cursor: pointer;
 }
@@ -75,18 +112,92 @@
   color: #161616;
 }
 
-.header a.active {
-  color: var(--blue);
-}
-
 .header .logo {
   margin-right: auto;
   font-size: 18px;
   letter-spacing: 2px;
 }
 
+.header .logo.active {
+  box-shadow: none;
+  color: var(--ink);
+}
+
 .header .nav-links a {
   white-space: nowrap;
+}
+
+/* Menu groups (#187) */
+.nav-group {
+  position: relative;
+}
+
+.header .nav-group-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.header .nav-group.is-open .nav-group-button {
+  color: var(--nav-active);
+}
+
+.nav-group-caret {
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.2s;
+}
+
+.nav-group.is-open .nav-group-caret {
+  transform: translateY(1px) rotate(-135deg);
+}
+
+.nav-group-panel {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: -16px;
+  min-width: 230px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--nav-panel-bg);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  z-index: 10;
+}
+
+.nav-group-panel[hidden] {
+  display: none;
+}
+
+.header .nav-group-panel a {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--white);
+}
+
+.header .nav-group-panel a:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--white);
+}
+
+.header .nav-group-panel a.active {
+  box-shadow: inset 2px 0 0 var(--nav-active);
+  color: var(--nav-active);
+}
+
+.header a:focus-visible,
+.header button:focus-visible {
+  outline: 2px solid var(--nav-active);
+  outline-offset: 3px;
 }
 
 /* Hamburger */
@@ -188,15 +299,45 @@
   text-align: center;
 }
 
-@media (max-width: 2000px) {
+/* Group names in the small screen menu */
+.menu-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding-top: 12px;
+}
+
+.header .menu-heading {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* Below this width the row doesn't fit, so every page is in the hamburger menu */
+@media (max-width: 1279px) {
   .header {
     padding-top: max(12px, env(safe-area-inset-top));
     padding-bottom: 12px;
   }
 
+  /* The logo, theme toggle and hamburger always stay on one row */
   .header > .container .nav-links {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 12px;
+  }
+
+  .header > .container .logo {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .header > .container .theme-toggle {
+    flex: 0 0 auto;
   }
 
   .header-logo {
@@ -249,9 +390,44 @@
     gap: 8px;
   }
 
-  .link-wrap a {
+  .header .link-wrap a,
+  .header .link-wrap .logout-btn {
     display: inline-block;
-    padding: 12px 0;
+    padding: 10px 0;
     font-size: 18px;
+  }
+
+  .header .link-wrap .logout-btn {
+    margin-top: 12px;
+    padding: 10px 20px;
+  }
+}
+
+/* Phones (down to 320px): smaller gaps, toggle and logo so the header row never wraps */
+@media (max-width: 480px) {
+  .header > .container {
+    max-width: calc(100% - 32px);
+  }
+
+  .header > .container .nav-links {
+    gap: 8px;
+  }
+
+  .header .logo {
+    font-size: 16px;
+    letter-spacing: 1px;
+  }
+
+  .theme-toggle {
+    padding: 2px;
+  }
+
+  .theme-toggle button {
+    padding: 5px 8px;
+  }
+
+  .header .icon-hamburger {
+    width: 40px;
+    height: 40px;
   }
 }

@@ -1,12 +1,3 @@
-.page .App-body.settle {
-  padding: 0;
-}
-
-.page .App-body.settle .container:not(.container-2) {
-  width: 100%;
-  max-width: none;
-}
-
 .settle-form .frontend-button {
   width: 100%;
 }

@@ -5,7 +5,6 @@ import { apiFetch } from "../api"; // #68
 import ExpenseForm from "../components/ExpenseForm";
 import Hero from "../components/Hero";
 import RecentExpenses from "../components/RecentExpenses"; // #68
-import "./AddExpense.css";
 
 export default function AddExpense() {
   // #68: current household id and a counter that reloads the list after a save
@@ -36,8 +35,8 @@ export default function AddExpense() {
   }, []);
 
   return (
-    <div className="App">
-      <div className="App-body expense">
+    <div>
+      <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
 
         <div className="container" data-aos="zoom-in-up">

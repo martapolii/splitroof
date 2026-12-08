@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import AOS from "aos";
+import "aos/dist/aos.css";
 import { HouseholdAPI } from "../api";
+import Hero from "../components/Hero.jsx";
+import NoHouseholdPanel from "../components/NoHouseholdPanel.jsx";
+
+const money = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" });
 
 function formatCents(cents) {
   const safe = typeof cents === "number" && Number.isFinite(cents) ? cents : 0;
-  return `$${(safe / 100).toFixed(2)}`;
+  return money.format(safe / 100);
 }
 
 export default function SettlementHistory() {
@@ -12,6 +17,10 @@ export default function SettlementHistory() {
   const [error, setError] = useState("");
   const [household, setHousehold] = useState(null);
   const [settlements, setSettlements] = useState([]);
+
+  useEffect(() => {
+    AOS.init();
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -52,60 +61,83 @@ export default function SettlementHistory() {
   }, []);
 
   return (
-    <section className="container">
-      <h1>Settlement History</h1>
+    <div>
+      <div className="App-body">
+        <div className="dotted-bg" aria-hidden="true" />
 
-      {loading && <p className="muted">Loading settlement history...</p>}
-
-      {!loading && error && (
-        <p className="info-box error" role="alert">
-          {error}
-        </p>
-      )}
-
-      {!loading && !error && !household && (
-        <div>
-          <p className="muted">You are not in a household yet.</p>
-          <Link to="/household">Go to Household</Link>
+        <div className="container" data-aos="zoom-in-up">
+          <Hero
+            phrases={["Recorded payments", "Who paid whom", "Settled up"]}
+            eyebrow="Settle Up"
+            fixedLine="Settlement History"
+            label="Settlement History"
+            subtext="Every payment recorded between members of your household."
+            sectionLabel="Settlement History"
+          />
         </div>
-      )}
 
-      {!loading && !error && household && (
-        <>
-          <p className="muted">{household.name}</p>
-
-          {settlements.length === 0 ? (
-            <p className="muted">No settlements recorded yet.</p>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Paid By</th>
-                  <th>Received By</th>
-                  <th>Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {settlements.map((payment, index) => {
-                  const key = payment.id || `${payment.date}-${payment.payerId}-${payment.receiverId}-${index}`;
-                  const payer = payment.payerUsername || payment.payerId;
-                  const receiver = payment.receiverUsername || payment.receiverId;
-
-                  return (
-                    <tr key={key}>
-                      <td>{payment.date}</td>
-                      <td>{payer}</td>
-                      <td>{receiver}</td>
-                      <td>{formatCents(payment.amountCents)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <div className="container container-2" data-aos="zoom-in-up">
+          {loading && (
+            <section className="panel">
+              <p className="panel-note">Loading settlement history...</p>
+            </section>
           )}
-        </>
-      )}
-    </section>
+
+          {!loading && error && (
+            <section className="panel">
+              <p className="info-box error" role="alert">
+                {error}
+              </p>
+            </section>
+          )}
+
+          {!loading && !error && !household && (
+            <NoHouseholdPanel />
+          )}
+
+          {!loading && !error && household && (
+            <>
+              <p className="household-label">{household.name}</p>
+
+              <section className="panel" aria-labelledby="settlement-history-heading">
+                <h2 id="settlement-history-heading">Payments</h2>
+                {settlements.length === 0 ? (
+                  <p className="panel-note">No settlements recorded yet.</p>
+                ) : (
+                  <div className="table-scroll">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Date</th>
+                          <th scope="col">Paid By</th>
+                          <th scope="col">Received By</th>
+                          <th scope="col" className="num">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {settlements.map((payment, index) => {
+                          const key = payment.id || `${payment.date}-${payment.payerId}-${payment.receiverId}-${index}`;
+                          const payer = payment.payerUsername || payment.payerId;
+                          const receiver = payment.receiverUsername || payment.receiverId;
+
+                          return (
+                            <tr key={key}>
+                              <td>{payment.date}</td>
+                              <td>{payer}</td>
+                              <td>{receiver}</td>
+                              <td className="num">{formatCents(payment.amountCents)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
