@@ -4,6 +4,8 @@ SplitRoof is a web app for roommates and couples who share household costs. You 
 
 Live test bed: https://splitroof.vercel.app (the front end is on Vercel and the API is on Render)
 
+New to SplitRoof? The step by step [user guide](docs/user-guide.md) shows every screen with pictures.
+
 ## Project
 
 - Course: COMP 231 Software Development Project I
@@ -58,7 +60,7 @@ These are the five methods we show at the end of the Release 1.0 demo. Each one 
 ```text
 frontend/            React app. Tests sit next to the code as *.test.jsx (20 files)
 backend/             Express API. Tests are in backend/tests (29 files)
-docs/                Data model and the team guide
+docs/                Data model, the user guide and the team guide
 tests/               Only a README, the real tests are in backend/tests and frontend/src
 .github/workflows/   CI and the workflow that closes tasks when a pull request is merged into dev
 firestore.rules      Blocks all browser access to Firestore
