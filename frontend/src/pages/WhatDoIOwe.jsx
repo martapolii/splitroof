@@ -5,6 +5,7 @@ import "aos/dist/aos.css";
 import { apiFetch, HouseholdAPI } from "../api.js";
 import { formatCents } from "../utils/expenseSplit.js";
 import { formatMoney } from "../utils/formatMoney.js";
+import Hero from "../components/Hero.jsx";
 import "./WhatDoIOwe.css";
 
 const OWE_PATH = (householdId) => `/api/households/${householdId}/balance-summary`;
@@ -33,6 +34,16 @@ function Shell({ children }) {
       <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
         <div className="container" data-aos="zoom-in-up">
+          <Hero
+            phrases={["Your net balance", "Who you owe", "Your shares"]}
+            eyebrow="Balances"
+            fixedLine="What Do I Owe"
+            label="What Do I Owe"
+            subtext="Your net balance, how it was worked out, and who you owe or who owes you."
+            sectionLabel="What Do I Owe"
+          />
+        </div>
+        <div className="container container-2" data-aos="zoom-in-up">
           {children}
         </div>
       </div>
@@ -75,7 +86,9 @@ export default function WhatDoIOwe() {
   if (loading) {
     return (
       <Shell>
-        <p>Loading your balance...</p>
+        <section className="panel">
+          <p className="panel-note">Loading your balance...</p>
+        </section>
       </Shell>
     );
   }
@@ -83,7 +96,9 @@ export default function WhatDoIOwe() {
   if (error) {
     return (
       <Shell>
-        <p role="alert" className="owe-error">{error}</p>
+        <section className="panel">
+          <p role="alert" className="owe-error">{error}</p>
+        </section>
       </Shell>
     );
   }
@@ -112,20 +127,18 @@ export default function WhatDoIOwe() {
 
   return (
     <Shell>
-      <h1>What Do I Owe</h1>
-
       {settled && (
         <p role="status" className="owe-settled">
           You are settled. You owe nothing and nobody owes you.
         </p>
       )}
 
-      <section className="owe-card" aria-label="Net balance">
+      <section className="panel owe-card" aria-label="Net balance">
         <p className="owe-label">Net balance</p>
         <p className={`owe-amount ${tone}`}>{netText(data.netBalanceCents)}</p>
       </section>
 
-      <section className="owe-card" aria-label="How the balance was worked out">
+      <section className="panel owe-card" aria-label="How the balance was worked out">
         <p className="owe-label">How the balance was worked out</p>
         <ul className="owe-debts">
           {breakdownRows.map((row) => (
@@ -141,7 +154,7 @@ export default function WhatDoIOwe() {
         </ul>
       </section>
 
-      <section className="owe-card" aria-label="Direct debts">
+      <section className="panel owe-card" aria-label="Direct debts">
         <p className="owe-label">Direct debts</p>
         {debts.length === 0 ? (
           <p>No direct debts.</p>
@@ -164,7 +177,7 @@ export default function WhatDoIOwe() {
       </section>
 
       {/* #214: Show every expense returned by the balance summary. */}
-      <section className="owe-card" aria-labelledby="owe-expenses-heading">
+      <section className="panel owe-card" aria-labelledby="owe-expenses-heading">
         <h2 id="owe-expenses-heading" className="owe-label">Expenses</h2>
         {expenses.length === 0 ? (
           <p>No expenses to show.</p>

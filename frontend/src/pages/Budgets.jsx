@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import AOS from "aos";
+import "aos/dist/aos.css";
 import { BudgetAPI, HouseholdAPI } from "../api";
 import { DEFAULT_CATEGORIES } from "../categories";
+import Hero from "../components/Hero.jsx";
+import "./Budgets.css";
 
 function torontoMonthString(now = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -66,6 +70,10 @@ export default function Budgets() {
   const [inputs, setInputs] = useState({});
   const [savingCategory, setSavingCategory] = useState("");
   const [rowMessages, setRowMessages] = useState({});
+
+  useEffect(() => {
+    AOS.init();
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -190,89 +198,128 @@ export default function Budgets() {
   }
 
   return (
-    <section className="container">
-      <h1>Monthly Category Budgets</h1>
-      <p>
-        <Link to="/budget-progress">View Budget Progress</Link>
-      </p>
+    <div className="App">
+      <div className="App-body">
+        <div className="dotted-bg" aria-hidden="true" />
 
-      <div className="field">
-        <label htmlFor="budget-month">Month</label>
-        <input
-          id="budget-month"
-          type="month"
-          value={month}
-          onChange={(e) => setMonth(e.target.value)}
-        />
-      </div>
-
-      {loading && <p className="muted">Loading budgets...</p>}
-
-      {!loading && error && (
-        <p className="info-box error" role="alert">
-          {error}
-        </p>
-      )}
-
-      {!loading && !error && !household && (
-        <div>
-          <p className="muted">You are not in a household yet.</p>
-          <Link to="/household">Go to Household</Link>
+        <div className="container" data-aos="zoom-in-up">
+          <Hero
+            phrases={["Monthly limits", "Plan your spending", "Stay on budget"]}
+            eyebrow="Budgets"
+            fixedLine="Monthly Budgets"
+            label="Monthly Budgets"
+            subtext="Set a monthly spending limit for each category in your household."
+            sectionLabel="Monthly Budgets"
+            action={
+              <Link className="frontend-button button-secondary" to="/budget-progress">
+                View Budget Progress
+              </Link>
+            }
+          />
         </div>
-      )}
 
-      {!loading && !error && household && (
-        <>
-          <p className="muted">{household.name}</p>
+        <div className="container container-2" data-aos="zoom-in-up">
+          <div className="budget-month form-group">
+            <label htmlFor="budget-month">Month</label>
+            <input
+              id="budget-month"
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+            />
+          </div>
 
-          <ul>
-            {categories.map((category) => {
-              const savedEntry = savedLimits[category] ?? { limitCents: null, carriedOver: false };
-              const isSaving = savingCategory === category;
-              const msg = rowMessages[category];
+          {loading && (
+            <section className="panel">
+              <p className="panel-note">Loading budgets...</p>
+            </section>
+          )}
 
-              return (
-                <li key={category}>
-                  <div>
-                    <strong>{category}</strong> —{" "}
-                    <span data-testid={`saved-limit-${category}`}>
-                      {formatSavedLimit(savedEntry)}
-                    </span>
-                  </div>
+          {!loading && error && (
+            <section className="panel">
+              <p className="info-box error" role="alert">
+                {error}
+              </p>
+            </section>
+          )}
 
-                  <div>
-                    <label htmlFor={`limit-${category}`}>Monthly limit ($)</label>
-                    <input
-                      id={`limit-${category}`}
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={inputs[category] ?? ""}
-                      onChange={(e) =>
-                        setInputs((prev) => ({ ...prev, [category]: e.target.value }))
-                      }
-                    />
-                    <button
-                      type="button"
-                      disabled={isSaving}
-                      onClick={() => handleSaveCategory(category)}
-                    >
-                      {isSaving ? "Saving..." : "Save"}
-                    </button>
-                  </div>
+          {!loading && !error && !household && (
+            <section className="panel">
+              <p className="panel-note">You are not in a household yet.</p>
+              <p>
+                <Link className="frontend-button button-primary" to="/household">
+                  Go to Household
+                </Link>
+              </p>
+            </section>
+          )}
 
-                  {msg && (
-                    <span role={msg.type === "error" ? "alert" : "status"}>
-                      {msg.text}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-    </section>
+          {!loading && !error && household && (
+            <>
+              <p className="household-label">{household.name}</p>
+
+              <section className="panel" aria-labelledby="budget-categories-heading">
+                <h2 id="budget-categories-heading">Category limits</h2>
+                <ul className="budget-list">
+                  {categories.map((category) => {
+                    const savedEntry = savedLimits[category] ?? { limitCents: null, carriedOver: false };
+                    const isSaving = savingCategory === category;
+                    const msg = rowMessages[category];
+
+                    return (
+                      <li key={category} className="budget-row">
+                        <div className="budget-row-info">
+                          <strong className="budget-category">{category}</strong>
+                          <span className="budget-current" data-testid={`saved-limit-${category}`}>
+                            {formatSavedLimit(savedEntry)}
+                          </span>
+                        </div>
+
+                        <div className="budget-row-edit">
+                          <label htmlFor={`limit-${category}`}>Monthly limit ($)</label>
+                          <div className="budget-row-controls">
+                            <div className="money-input">
+                              <span aria-hidden="true">$</span>
+                              <input
+                                id={`limit-${category}`}
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                placeholder="0.00"
+                                value={inputs[category] ?? ""}
+                                onChange={(e) =>
+                                  setInputs((prev) => ({ ...prev, [category]: e.target.value }))
+                                }
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              className="frontend-button button-primary"
+                              disabled={isSaving}
+                              onClick={() => handleSaveCategory(category)}
+                            >
+                              {isSaving ? "Saving..." : "Save"}
+                            </button>
+                          </div>
+                        </div>
+
+                        {msg && (
+                          <p
+                            className={`budget-row-message ${msg.type === "error" ? "is-error" : "is-success"}`}
+                            role={msg.type === "error" ? "alert" : "status"}
+                          >
+                            {msg.text}
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

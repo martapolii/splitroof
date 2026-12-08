@@ -323,9 +323,21 @@
     padding-bottom: 12px;
   }
 
+  /* The logo, theme toggle and hamburger always stay on one row */
   .header > .container .nav-links {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 12px;
+  }
+
+  .header > .container .logo {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .header > .container .theme-toggle {
+    flex: 0 0 auto;
   }
 
   .header-logo {
@@ -388,5 +400,34 @@
   .header .link-wrap .logout-btn {
     margin-top: 12px;
     padding: 10px 20px;
+  }
+}
+
+/* Phones (down to 320px): smaller gaps, toggle and logo so the header row never wraps */
+@media (max-width: 480px) {
+  .header > .container {
+    max-width: calc(100% - 32px);
+  }
+
+  .header > .container .nav-links {
+    gap: 8px;
+  }
+
+  .header .logo {
+    font-size: 16px;
+    letter-spacing: 1px;
+  }
+
+  .theme-toggle {
+    padding: 2px;
+  }
+
+  .theme-toggle button {
+    padding: 5px 8px;
+  }
+
+  .header .icon-hamburger {
+    width: 40px;
+    height: 40px;
   }
 }

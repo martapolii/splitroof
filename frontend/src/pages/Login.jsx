@@ -3,6 +3,7 @@ import AOS from 'aos';
 import 'aos/dist/aos.css';
 import { useNavigate, Link } from 'react-router-dom';
 import { AuthAPI } from '../api.js';
+import './Auth.css';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -43,9 +44,14 @@ const Login = () => {
     <div className="App">
       <div className="App-body login-form">
         <div className="dotted-bg" aria-hidden="true" />
-        <div className='container container-2' data-aos="zoom-in-up">
+        <div className='container container-2 auth-column' data-aos="zoom-in-up">
+          <div className="auth-brand">
+            <p className="auth-logo">SplitRoof</p>
+            <p className="auth-tagline">Split rent, bills and groceries fairly with your housemates.</p>
+          </div>
+
           <div className="form-container">
-            <h2>Login Form</h2>
+            <h1 className="auth-title">Log in</h1>
 
             {message && (
               <p className={`info-box ${message.includes('successful') ? '' : 'error'}`}>
@@ -55,30 +61,36 @@ const Login = () => {
 
             <form onSubmit={handleSubmit}>
               <div className='form-group'>
-                <input 
-                  type="email" 
+                <label htmlFor="login-email">Email</label>
+                <input
+                  id="login-email"
+                  type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder='Email' 
-                  required 
+                  placeholder='Email'
+                  autoComplete="email"
+                  required
                 />
               </div>
 
               <div className='form-group'>
-                <input 
-                  type="password" 
+                <label htmlFor="login-password">Password</label>
+                <input
+                  id="login-password"
+                  type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder='Password' 
-                  required 
+                  placeholder='Password'
+                  autoComplete="current-password"
+                  required
                 />
               </div>
 
-              <button className='frontend-button' type='submit' disabled={isLoading}>
+              <button className='frontend-button button-primary' type='submit' disabled={isLoading}>
                 {isLoading ? 'Logging in...' : 'Login'}
               </button>
 
-              <p>Don't have an account? <Link to="/signup">Sign up</Link></p>
+              <p className="auth-switch">Don't have an account? <Link to="/signup">Sign up</Link></p>
             </form>
           </div>
         </div>

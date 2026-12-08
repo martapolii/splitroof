@@ -575,6 +575,47 @@ select:focus {
   content: "-";
 }
 
+/* #187: every page inside the app lines up the same way.
+   main.page already leaves room for the fixed header, so .App-body adds no
+   gap of its own (this also beats the 768px .App-body rule below), the Hero
+   row uses the whole page width, and the narrow column starts at the same
+   left edge as the Hero */
+.page .App-body {
+  padding: 0;
+}
+
+.page > .container,
+.page .App-body > .container {
+  width: 100%;
+  max-width: none;
+}
+
+.page .container.container-2 {
+  width: 650px;
+  max-width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* The household name over a page's panels */
+.household-label {
+  margin: 0 0 16px;
+  font-size: 14px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* Short text in a panel, like an empty state */
+.panel-note {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.panel .info-box.error {
+  margin: 0 0 16px;
+}
+
 @media (max-width: 768px) {
   .App-body {
     padding: 200px 0 60px;

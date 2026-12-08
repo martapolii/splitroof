@@ -50,7 +50,7 @@ export default function CreateHouseholdForm({ onCreated }) {
   };
 
   return (
-    <section className="form-container create-household-section" aria-label="Create household">
+    <section className="panel household-form" aria-label="Create household">
       <h2>Create a Household</h2>
 
       {!created ? (
@@ -75,7 +75,7 @@ export default function CreateHouseholdForm({ onCreated }) {
             </p>
           )}
 
-          <button className="frontend-button" type="submit" disabled={submitting}>
+          <button className="frontend-button button-primary" type="submit" disabled={submitting}>
             {submitting ? "Creating..." : "Create Household"}
           </button>
         </form>
@@ -88,7 +88,7 @@ export default function CreateHouseholdForm({ onCreated }) {
             Role: <strong>Household Admin</strong>
           </p>
           <p>Your invite code is below.</p>
-          <button className="frontend-button" type="button" onClick={handleGoToDashboard}>
+          <button className="frontend-button button-primary" type="button" onClick={handleGoToDashboard}>
             Go to Dashboard
           </button>
         </div>

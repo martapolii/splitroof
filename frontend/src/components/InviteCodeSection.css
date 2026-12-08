@@ -1,25 +1,32 @@
-.invite-section {
-  max-width: 420px;
-  padding: 16px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
+/* #187: the card itself is the shared .panel from index.css */
+
+.invite-help {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.78);
 }
 
 .invite-code-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin: 12px 0;
+  margin: 16px 0 0;
 }
 
 .invite-code {
   font-family: monospace;
-  font-size: 1.6rem;
+  font-size: 24px;
   letter-spacing: 3px;
-  background: #f3f4f6;
-  color: #111827;
-  padding: 8px 14px;
-  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--white);
+  padding: 10px 16px;
+  border-radius: var(--border-radius-5);
+}
+
+.invite-section .success-text,
+.invite-section .error-text {
+  margin: 12px 0 0;
+  font-size: 14px;
 }
 
 .success-text {

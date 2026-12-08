@@ -66,9 +66,13 @@ export default function Header() {
   const menuOpen = menuOpenOn === pathname;
   const openGroup = groupOpenOn?.path === pathname ? groupOpenOn.id : null;
   const setOpenGroup = (id) => setGroupOpenOn(id ? { id, path: pathname } : null);
-  const navRef = useRef(null);
+  const groupWrappers = useRef({});
   const groupButtons = useRef({});
-  const chooseTheme = (next) => setTheme(applyTheme(next));
+  const chooseTheme = (next) => {
+    // Choosing a theme with the keyboard closes an open group too
+    setGroupOpenOn(null);
+    setTheme(applyTheme(next));
+  };
 
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 1);
@@ -82,7 +86,8 @@ export default function Header() {
     return () => document.body.classList.remove("menu-active");
   }, [menuOpen]);
 
-  // Close the open group on Escape or a click outside the menu
+  // Close the open group on Escape or a click anywhere outside that group,
+  // including the rest of the menu (the theme toggle, Log Out, other links)
   useEffect(() => {
     if (!openGroup) return undefined;
 
@@ -92,7 +97,8 @@ export default function Header() {
       groupButtons.current[openGroup]?.focus();
     };
     const onPointerDown = (event) => {
-      if (navRef.current && !navRef.current.contains(event.target)) {
+      const wrapper = groupWrappers.current[openGroup];
+      if (!wrapper || !wrapper.contains(event.target)) {
         setGroupOpenOn(null);
       }
     };
@@ -112,7 +118,7 @@ export default function Header() {
   return (
     <header className={`header${isScrolled ? " scroll-active" : ""}`}>
       <div className="container">
-        <nav className="nav-links" aria-label="Main menu" ref={navRef}>
+        <nav className="nav-links" aria-label="Main menu">
           <NavLink to="/dashboard" className="logo">
             SplitRoof
           </NavLink>
@@ -129,7 +135,13 @@ export default function Header() {
             const isOpen = openGroup === item.id;
             const panelId = `nav-group-${item.id}`;
             return (
-              <div key={item.id} className={`nav-group desktop-only${isOpen ? " is-open" : ""}`}>
+              <div
+                key={item.id}
+                ref={(el) => {
+                  groupWrappers.current[item.id] = el;
+                }}
+                className={`nav-group desktop-only${isOpen ? " is-open" : ""}`}
+              >
                 <button
                   type="button"
                   ref={(el) => {

@@ -1,25 +1,20 @@
-.assistant-page {
-  padding: 8px 0;
+/* #187: the question and the answer sit in the shared .panel from index.css */
+
+.assistant-form .form-group {
+  margin-bottom: 16px;
 }
 
-.assistant-form {
-  margin-top: 16px;
+.assistant-loading {
+  margin: 16px 0 0;
+  color: rgba(255, 255, 255, 0.78);
 }
 
-.assistant-form .frontend-button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.assistant-answer {
-  margin-top: 16px;
-  padding: 16px;
-  border-radius: var(--border-radius-5);
-  background-color: rgba(255, 255, 255, 0.1);
-  color: var(--ink);
+.panel .info-box.assistant-error {
+  margin: 16px 0 0;
 }
 
 .assistant-answer p {
   margin: 0;
   white-space: pre-wrap;
+  color: var(--ink);
 }

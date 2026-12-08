@@ -4,15 +4,34 @@ import "aos/dist/aos.css";
 import { apiFetch, HouseholdAPI } from "../api.js";
 import { DEFAULT_CATEGORIES } from "../categories.js";
 import CategoryProgress from "../components/CategoryProgress";
+import Hero from "../components/Hero.jsx";
 import "./BudgetProgress.css";
 
 const BUDGET_PATH = (householdId) => `/api/households/${householdId}/budget-progress`;
+
+// "2026-12" -> "December 2026"
+function monthName(month) {
+  const match = /^(\d{4})-(\d{2})$/.exec(month ?? "");
+  if (!match) return month ?? "";
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1));
+  return new Intl.DateTimeFormat("en-CA", { month: "long", year: "numeric", timeZone: "UTC" }).format(date);
+}
 
 function PageShell({ children }) {
   return (
     <div className="App">
       <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
+        <div className="container" data-aos="zoom-in-up">
+          <Hero
+            phrases={["Spent so far", "Money left", "Stay on budget"]}
+            eyebrow="Budgets"
+            fixedLine="Budget Progress"
+            label="Budget Progress"
+            subtext="How much of each category's monthly budget your household has used."
+            sectionLabel="Budget Progress"
+          />
+        </div>
         <div className="container" data-aos="zoom-in-up">
           {children}
         </div>
@@ -56,7 +75,9 @@ export default function BudgetProgress() {
   if (loading) {
     return (
       <PageShell>
-        <p>Loading budget progress...</p>
+        <section className="panel budget-progress-state">
+          <p className="panel-note">Loading budget progress...</p>
+        </section>
       </PageShell>
     );
   }
@@ -64,7 +85,9 @@ export default function BudgetProgress() {
   if (error) {
     return (
       <PageShell>
-        <p role="alert" className="budget-error">{error}</p>
+        <section className="panel budget-progress-state">
+          <p role="alert" className="budget-error">{error}</p>
+        </section>
       </PageShell>
     );
   }
@@ -83,16 +106,18 @@ export default function BudgetProgress() {
 
   return (
     <PageShell>
-      <div className="budget-progress-page">
-        <h1>Budget Progress</h1>
-        <p>Month: {data.month}</p>
+      <section className="panel budget-progress-page" aria-labelledby="budget-progress-month">
+        <div className="budget-progress-head">
+          <h2 id="budget-progress-month">{monthName(data.month)}</h2>
+          <p className="budget-month-code">Month: {data.month}</p>
+        </div>
 
         <div className="progress-grid">
           {rows.map((row) => (
             <CategoryProgress key={row.category} {...row} />
           ))}
         </div>
-      </div>
+      </section>
     </PageShell>
   );
 }

@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import AOS from 'aos';
 import 'aos/dist/aos.css';
 import { AuthAPI } from '../api.js';
+import './Auth.css';
 
 const SignUp = () => {
   const [username, setUsername] = useState('');
@@ -57,9 +58,14 @@ const SignUp = () => {
     <div className="App">
       <div className="App-body signup-form">
         <div className="dotted-bg" aria-hidden="true" />
-        <div className='container container-2' data-aos="zoom-in-up">
+        <div className='container container-2 auth-column' data-aos="zoom-in-up">
+          <div className="auth-brand">
+            <p className="auth-logo">SplitRoof</p>
+            <p className="auth-tagline">Split rent, bills and groceries fairly with your housemates.</p>
+          </div>
+
           <div className="form-container">
-            <h2>Sign Up</h2>
+            <h1 className="auth-title">Create your account</h1>
 
             {message && (
               <p className={`info-box ${message.includes('successful') ? '' : 'error'}`}>
@@ -69,50 +75,62 @@ const SignUp = () => {
 
             <form onSubmit={handleSubmit}>
               <div className='form-group'>
-                <input 
-                  type="text" 
+                <label htmlFor="signup-username">Username</label>
+                <input
+                  id="signup-username"
+                  type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder='Username' 
-                  required 
+                  placeholder='Username'
+                  autoComplete="username"
+                  required
                 />
               </div>
 
               <div className='form-group'>
-                <input 
-                  type="email" 
+                <label htmlFor="signup-email">Email</label>
+                <input
+                  id="signup-email"
+                  type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder='Email' 
-                  required 
+                  placeholder='Email'
+                  autoComplete="email"
+                  required
                 />
               </div>
 
               <div className='form-group'>
-                <input 
-                  type="password" 
+                <label htmlFor="signup-password">Password</label>
+                <input
+                  id="signup-password"
+                  type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder='Password' 
-                  required 
+                  placeholder='Password'
+                  autoComplete="new-password"
+                  required
                 />
               </div>
 
               <div className='form-group'>
+                <label htmlFor="signup-retype-password">Retype Password</label>
                 <input
-                  type="password" 
+                  id="signup-retype-password"
+                  type="password"
                   value={retypePassword}
                   onChange={(e) => setRetypePassword(e.target.value)}
-                  placeholder='Retype Password' 
-                  required 
+                  placeholder='Retype Password'
+                  autoComplete="new-password"
+                  required
                 />
               </div>
 
-              <button className='frontend-button' type='submit' disabled={isLoading}>
+              <button className='frontend-button button-primary' type='submit' disabled={isLoading}>
                 {isLoading ? 'Signing Up...' : 'Sign Up'}
               </button>
 
-              <p>Already have an account? <Link to="/login">Login</Link></p>
+              <p className="auth-switch">Already have an account? <Link to="/login">Login</Link></p>
             </form>
           </div>
         </div>

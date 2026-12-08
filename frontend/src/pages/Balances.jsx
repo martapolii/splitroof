@@ -1,18 +1,29 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import AOS from "aos";
+import "aos/dist/aos.css";
 import { HouseholdAPI } from "../api";
+import Hero from "../components/Hero.jsx";
 
-function formatMoney(cents) {
-  const safeCents = Number.isFinite(cents) ? cents : 0;
-  const dollars = (Math.abs(safeCents) / 100).toFixed(2);
-  if (safeCents > 0) return `+$${dollars}`;
-  if (safeCents < 0) return `-$${dollars}`;
-  return `$${dollars}`;
-}
+const money = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" });
 
 function formatAmount(cents) {
   const safeCents = Number.isFinite(cents) ? cents : 0;
-  return `$${(Math.abs(safeCents) / 100).toFixed(2)}`;
+  return money.format(Math.abs(safeCents) / 100);
+}
+
+// The sign is part of the text (+$60.00, -$30.00), so the amount classes get no-sign
+function formatSigned(cents) {
+  const safeCents = Number.isFinite(cents) ? cents : 0;
+  if (safeCents > 0) return `+${formatAmount(safeCents)}`;
+  if (safeCents < 0) return `-${formatAmount(safeCents)}`;
+  return formatAmount(0);
+}
+
+function amountClass(cents) {
+  if (cents > 0) return "amount-positive";
+  if (cents < 0) return "amount-negative";
+  return "";
 }
 
 export default function Balances() {
@@ -21,6 +32,10 @@ export default function Balances() {
   const [household, setHousehold] = useState(null);
   const [balances, setBalances] = useState([]);
   const [debts, setDebts] = useState([]);
+
+  useEffect(() => {
+    AOS.init();
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -80,66 +95,110 @@ export default function Balances() {
   }, []);
 
   return (
-    <section className="container">
-      <h1>Household Balances</h1>
+    <div className="App">
+      <div className="App-body">
+        <div className="dotted-bg" aria-hidden="true" />
 
-      {loading && <p className="muted">Loading balances...</p>}
-
-      {!loading && error && (
-        <p className="info-box error" role="alert">
-          {error}
-        </p>
-      )}
-
-      {!loading && !error && !household && (
-        <div>
-          <p className="muted">You are not in a household yet.</p>
-          <Link to="/household">Go to Household</Link>
+        <div className="container" data-aos="zoom-in-up">
+          <Hero
+            phrases={["Running balances", "Who owes whom", "Fair shares"]}
+            eyebrow="Balances"
+            fixedLine="Household Balances"
+            label="Household Balances"
+            subtext="Each member's running balance and who owes whom in your household."
+            sectionLabel="Household Balances"
+          />
         </div>
-      )}
 
-      {!loading && !error && household && (
-        <>
-          <p className="muted">{household.name}</p>
+        <div className="container container-2" data-aos="zoom-in-up">
+          {loading && (
+            <section className="panel">
+              <p className="panel-note">Loading balances...</p>
+            </section>
+          )}
 
-          <section aria-labelledby="member-balances-heading">
-            <h2 id="member-balances-heading">Member Running Balances</h2>
-            {balances.length === 0 ? (
-              <p className="muted">No member balances available yet.</p>
-            ) : (
-              <ul>
-                {balances.map((member) => (
-                  <li key={member.userId}>
-                    <span>{member.username}</span>{" "}
-                    <strong>{formatMoney(member.balanceCents)}</strong>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          {!loading && error && (
+            <section className="panel">
+              <p className="info-box error" role="alert">
+                {error}
+              </p>
+            </section>
+          )}
 
-          <section aria-labelledby="who-owes-whom-heading">
-            <h2 id="who-owes-whom-heading">Who Owes Whom</h2>
-            {debts.length === 0 ? (
-              <p className="muted">All settled up—no outstanding balances between members.</p>
-            ) : (
-              <ul>
-                {debts.map((debt, index) => (
-                  <li
-                    key={`${debt.fromUserId}-${debt.toUserId}-${index}`}
-                  >
-                    <span>
-                      {debt.fromUsername || debt.fromUserId} owes{" "}
-                      {debt.toUsername || debt.toUserId}
-                    </span>{" "}
-                    <strong>{formatAmount(debt.amountCents)}</strong>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
-    </section>
+          {!loading && !error && !household && (
+            <section className="panel">
+              <p className="panel-note">You are not in a household yet.</p>
+              <p>
+                <Link className="frontend-button button-primary" to="/household">
+                  Go to Household
+                </Link>
+              </p>
+            </section>
+          )}
+
+          {!loading && !error && household && (
+            <>
+              <p className="household-label">{household.name}</p>
+
+              <section className="panel" aria-labelledby="member-balances-heading">
+                <h2 id="member-balances-heading">Member Running Balances</h2>
+                {balances.length === 0 ? (
+                  <p className="panel-note">No member balances available yet.</p>
+                ) : (
+                  <div className="table-scroll">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Member</th>
+                          <th scope="col" className="num">Balance</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {balances.map((member) => (
+                          <tr key={member.userId}>
+                            <th scope="row">{member.username}</th>
+                            <td className={`num no-sign ${amountClass(member.balanceCents)}`}>
+                              {formatSigned(member.balanceCents)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              <section className="panel" aria-labelledby="who-owes-whom-heading">
+                <h2 id="who-owes-whom-heading">Who Owes Whom</h2>
+                {debts.length === 0 ? (
+                  <p className="panel-note">All settled up. No outstanding balances between members.</p>
+                ) : (
+                  <div className="table-scroll">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Debt</th>
+                          <th scope="col" className="num">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {debts.map((debt, index) => (
+                          <tr key={`${debt.fromUserId}-${debt.toUserId}-${index}`}>
+                            <th scope="row">
+                              {`${debt.fromUsername || debt.fromUserId} owes ${debt.toUsername || debt.toUserId}`}
+                            </th>
+                            <td className="num">{formatAmount(debt.amountCents)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

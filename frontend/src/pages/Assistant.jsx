@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import AOS from "aos";
 import "aos/dist/aos.css";
 import { AssistantAPI, HouseholdAPI } from "../api.js";
+import Hero from "../components/Hero.jsx";
 import "./Assistant.css";
 
 // #228 assistant chat box
@@ -50,10 +51,18 @@ export default function Assistant() {
       <div className="App-body">
         <div className="dotted-bg" aria-hidden="true" />
         <div className="container" data-aos="zoom-in-up">
-          <div className="assistant-page">
-            <h1>Assistant</h1>
-            <p className="muted">Ask a question about your household's expenses and balances.</p>
+          <Hero
+            phrases={["Ask about your money", "Spending and balances", "Quick answers"]}
+            eyebrow="Assistant"
+            fixedLine="Assistant"
+            label="Assistant"
+            subtext="Ask a question about your household's expenses and balances."
+            sectionLabel="Assistant"
+          />
+        </div>
 
+        <div className="container container-2" data-aos="zoom-in-up">
+          <section className="panel" aria-label="Ask the assistant">
             <form className="assistant-form" onSubmit={handleSubmit}>
               <div className="form-group">
                 <label htmlFor="assistant-question">Your question</label>
@@ -65,19 +74,21 @@ export default function Assistant() {
                   placeholder="How much did we spend on groceries this month?"
                 />
               </div>
-              <button className="frontend-button" type="submit" disabled={loading}>
+              <button className="frontend-button button-primary" type="submit" disabled={loading}>
                 Ask
               </button>
             </form>
 
-            {loading && <p className="assistant-loading">Thinking...</p>}
-            {error && <p role="alert" className="info-box error">{error}</p>}
-            {answer && (
-              <div className="assistant-answer" aria-live="polite">
-                <p>{answer}</p>
-              </div>
-            )}
-          </div>
+            {loading && <p role="status" className="assistant-loading">Thinking...</p>}
+            {error && <p role="alert" className="info-box error assistant-error">{error}</p>}
+          </section>
+
+          {answer && (
+            <section className="panel assistant-answer" aria-labelledby="assistant-answer-heading" aria-live="polite">
+              <h2 id="assistant-answer-heading">Answer</h2>
+              <p>{answer}</p>
+            </section>
+          )}
         </div>
       </div>
     </div>

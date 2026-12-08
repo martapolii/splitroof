@@ -1,0 +1,54 @@
+/* #187: Household page. The panels and buttons come from index.css */
+
+.household-notice {
+  margin: 0 0 24px;
+  color: var(--green);
+}
+
+.panel .household-label {
+  margin-bottom: 8px;
+}
+
+.panel > h2.household-name {
+  margin: 0 0 24px;
+  font-size: 28px;
+}
+
+.household-members-heading {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 1px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.household-members li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.household-members li:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.household-tag {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+.household-form .form-group {
+  margin-bottom: 16px;
+}
+
+.household-created p {
+  margin: 0 0 8px;
+}
