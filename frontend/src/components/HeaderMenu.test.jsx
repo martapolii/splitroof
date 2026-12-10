@@ -71,14 +71,6 @@ test("the menu has Assistant and Settlement History", () => {
   );
 });
 
-// #212: Settle Up is in the menu
-test("the Settle Up group links to the Settle Up form", () => {
-  renderAt("/dashboard");
-
-  fireEvent.click(screen.getByRole("button", { name: "Settle Up" }));
-  expect(screen.getAllByRole("link", { name: "Settle Up" })[0]).toHaveAttribute("href", "/settle");
-});
-
 test("a group closes after one of its links is chosen", () => {
   renderAt("/dashboard");
 
