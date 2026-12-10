@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import AOS from "aos";
 import "aos/dist/aos.css";
 import { HouseholdAPI } from "../api.js";
@@ -176,7 +175,6 @@ export default function WhoOwesMe() {
                 <tr>
                   <th scope="col">Members</th>
                   <th scope="col">Amount</th>
-                  <th scope="col">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -184,16 +182,6 @@ export default function WhoOwesMe() {
                   <tr key={row.userId}>
                     <th scope="row">{row.username || row.userId}</th>
                     <td className="positive">{formatOwed(row.amountCents)}</td>
-                    <td className="owed-action">
-                      {/* #212: opens Settle Up with this member picked, to record what they paid you */}
-                      <Link
-                        className="frontend-button"
-                        to={`/settle?member=${encodeURIComponent(row.userId)}`}
-                        aria-label={`Settle Up with ${row.username || row.userId}`}
-                      >
-                        Settle Up
-                      </Link>
-                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -201,15 +189,9 @@ export default function WhoOwesMe() {
                 <tr>
                   <th scope="row">Total owed to you</th>
                   <td className="positive">{formatOwed(totalCents)}</td>
-                  <td />
                 </tr>
               </tfoot>
             </table>
-
-            {/* #236: past settlements for the people who owe you */}
-            <nav className="owed-links" aria-label="Who Owes Me links">
-              <Link className="frontend-button" to="/settlement-history">Settlement History</Link>
-            </nav>
           </section>
         </div>
       </div>
