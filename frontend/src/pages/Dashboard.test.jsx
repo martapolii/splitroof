@@ -36,6 +36,14 @@ test("shows an older balance with no spending this month", async () => {
   expect(screen.getAllByText("+$40.00").length).toBeGreaterThan(0);
 });
 
+// #212: Settle Up is one of the dashboard shortcuts
+test("links to Settle Up from the dashboard shortcuts", async () => {
+  HouseholdAPI.current.mockResolvedValue({ ...household, spentCents: 0, balanceCents: 0 });
+  render(<Dashboard />, { wrapper: MemoryRouter });
+
+  expect(await screen.findByRole("link", { name: "Settle Up" })).toHaveAttribute("href", "/settle");
+});
+
 // HM3 test 2: a user with no household is asked to create or join one (#140)
 test("asks a user with no household to create or join one", async () => {
   HouseholdAPI.current.mockResolvedValue({
@@ -124,5 +132,16 @@ test("links to Budgets from dashboard shortcuts", async () => {
   expect(within(shortcuts).getByRole("link", { name: "Budgets" })).toHaveAttribute(
     "href",
     "/budgets"
+  );
+});
+// #236: link to Settlement History from the dashboard shortcuts
+test("links to Settlement History from dashboard shortcuts", async () => {
+  HouseholdAPI.current.mockResolvedValue({ ...household, spentCents: 0, balanceCents: 0 });
+  render(<Dashboard />, { wrapper: MemoryRouter });
+
+  const shortcuts = await screen.findByRole("navigation", { name: "Dashboard shortcuts" });
+  expect(within(shortcuts).getByRole("link", { name: "Settlement History" })).toHaveAttribute(
+    "href",
+    "/settlement-history"
   );
 });
